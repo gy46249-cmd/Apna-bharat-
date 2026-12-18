@@ -1,0 +1,6 @@
+{
+  "name": "Apna Bharat",
+  "description": "Hindi and English social commerce platform for all India featuring Marketplace, Jobs & Services, News, Matrimony, Nearby People, Reels, Chat, Property, Farmer Services, Mobile Recharge, and Admin Dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

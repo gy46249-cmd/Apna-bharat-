@@ -1,0 +1,238 @@
+package com.example.data.local
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(
+    tableName = "users",
+    indices = [Index(value = ["phoneOrEmail"], unique = true)]
+)
+data class UserEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val fullName: String,
+    val phoneOrEmail: String,
+    val passwordHash: String,
+    val passwordSalt: String,
+    val city: String,
+    val state: String,
+    val bio: String = "",
+    val profession: String = "",
+    val latitude: Double = 28.6139,
+    val longitude: Double = 77.2090,
+    val isPrivateProfile: Boolean = false,
+    val isVerified: Boolean = false,
+    val isAdmin: Boolean = false,
+    val isSuspended: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "marketplace_items")
+data class MarketplaceItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sellerId: Long,
+    val sellerName: String,
+    val title: String,
+    val titleHi: String,
+    val description: String,
+    val descriptionHi: String,
+    val priceInr: Long,
+    val category: String,
+    val condition: String,
+    val city: String,
+    val state: String,
+    val imageUri: String? = null,
+    val status: String = "ACTIVE", // ACTIVE, SOLD, FLAGGED, REMOVED
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "properties")
+data class PropertyEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val ownerId: Long,
+    val ownerName: String,
+    val title: String,
+    val titleHi: String,
+    val listingType: String, // BUY, RENT
+    val propertyType: String, // APARTMENT, INDEPENDENT_HOUSE, PLOT, COMMERCIAL
+    val priceLabel: String,
+    val bhk: Int,
+    val areaSqFt: Int,
+    val city: String,
+    val state: String,
+    val description: String,
+    val isReraVerified: Boolean = true,
+    val status: String = "ACTIVE",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "jobs_services")
+data class JobServiceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val posterId: Long,
+    val posterName: String,
+    val title: String,
+    val titleHi: String,
+    val companyOrService: String,
+    val kind: String, // JOB, SERVICE
+    val category: String,
+    val salaryOrRate: String,
+    val city: String,
+    val state: String,
+    val description: String,
+    val isHomeOrRemote: Boolean = false,
+    val status: String = "ACTIVE",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "job_applications")
+data class JobApplicationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val jobId: Long,
+    val applicantId: Long,
+    val applicantName: String,
+    val note: String,
+    val status: String = "APPLIED",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "news_articles")
+data class NewsArticleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val authorId: Long,
+    val authorName: String,
+    val titleEn: String,
+    val titleHi: String,
+    val summaryEn: String,
+    val summaryHi: String,
+    val category: String, // National, Business, Agriculture, Tech, Sports
+    val region: String,
+    val likesCount: Int = 0,
+    val isBookmarked: Boolean = false,
+    val status: String = "PUBLISHED",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "matrimony_profiles")
+data class MatrimonyProfileEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
+    val fullName: String,
+    val gender: String, // BRIDE, GROOM
+    val age: Int,
+    val height: String,
+    val education: String,
+    val occupation: String,
+    val city: String,
+    val state: String,
+    val community: String,
+    val aboutEn: String,
+    val aboutHi: String,
+    val isVerified: Boolean = true,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "matrimony_interests")
+data class MatrimonyInterestEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val profileId: Long,
+    val fromUserId: Long,
+    val toUserId: Long,
+    val status: String = "SENT",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "reels")
+data class ReelEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val creatorId: Long,
+    val creatorName: String,
+    val creatorCity: String,
+    val titleEn: String,
+    val titleHi: String,
+    val category: String,
+    val videoUri: String? = null,
+    val accentHex: Long = 0xFFD95603,
+    val likesCount: Int = 0,
+    val commentsCount: Int = 0,
+    val isLiked: Boolean = false,
+    val status: String = "ACTIVE",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "reel_comments")
+data class ReelCommentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val reelId: Long,
+    val authorId: Long,
+    val authorName: String,
+    val text: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "mandi_rates")
+data class MandiRateEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val cropEn: String,
+    val cropHi: String,
+    val mandiName: String,
+    val state: String,
+    val minPrice: Int,
+    val maxPrice: Int,
+    val modalPrice: Int,
+    val unit: String = "Quintal",
+    val trend: String = "UP", // UP, DOWN, STABLE
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "farmer_services")
+data class FarmerServiceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sellerId: Long,
+    val sellerName: String,
+    val titleEn: String,
+    val titleHi: String,
+    val serviceType: String, // EQUIPMENT_RENT, SEEDS_FERTILIZER, ADVISORY, MANDI_SELL
+    val priceLabel: String,
+    val city: String,
+    val state: String,
+    val description: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "recharge_history")
+data class RechargeHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
+    val mobileNumber: String,
+    val operator: String,
+    val circle: String,
+    val planName: String,
+    val amountInr: Int,
+    val validity: String,
+    val isPostpaid: Boolean = false,
+    val status: String = "SUCCESS",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "conversations")
+data class ConversationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val participantAId: Long,
+    val participantBId: Long,
+    val participantAName: String,
+    val participantBName: String,
+    val contextTag: String,
+    val lastMessage: String,
+    val lastUpdatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "chat_messages")
+data class ChatMessageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val conversationId: Long,
+    val senderId: Long,
+    val senderName: String,
+    val text: String,
+    val createdAt: Long = System.currentTimeMillis()
+)

@@ -1,0 +1,692 @@
+package com.example.ui.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.local.*
+import com.example.data.location.IndianCities
+import com.example.data.location.LocationHelper
+import com.example.data.repository.ApnaBharatRepository
+import com.example.data.repository.NearbyPersonUi
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+
+enum class BazaarSection {
+    MARKETPLACE, PROPERTY, JOBS, FARMER, NEWS, MATRIMONY, NEARBY, RECHARGE
+}
+
+sealed interface AuthUiState {
+    data object Loading : AuthUiState
+    data object Unauthenticated : AuthUiState
+    data class Authenticated(val user: UserEntity) : AuthUiState
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ApnaBharatViewModel @JvmOverloads constructor(
+    application: Application
+) : AndroidViewModel(application) {
+
+    private val db = ApnaBharatDatabase.getInstance(application)
+    private val repository = ApnaBharatRepository(db)
+    private val sessionManager = SessionManager(application)
+    private val locationHelper = LocationHelper(application)
+
+    val language: StateFlow<AppLanguage> = sessionManager.languageFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppLanguage.ENGLISH)
+
+    val selectedCity: StateFlow<String> = sessionManager.selectedCityFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "All India")
+
+    val darkTheme: StateFlow<Boolean> = sessionManager.darkThemeFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    private val _hasExistingAdmin = MutableStateFlow(true)
+    val hasExistingAdmin: StateFlow<Boolean> = _hasExistingAdmin.asStateFlow()
+
+    private val _authError = MutableStateFlow<String?>(null)
+    val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _authBusy = MutableStateFlow(false)
+    val authBusy: StateFlow<Boolean> = _authBusy.asStateFlow()
+
+    private val _statusBanner = MutableStateFlow<String?>(null)
+    val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _activeBazaarSection = MutableStateFlow(BazaarSection.MARKETPLACE)
+    val activeBazaarSection: StateFlow<BazaarSection> = _activeBazaarSection.asStateFlow()
+
+    private val _deviceGpsCoords = MutableStateFlow<Pair<Double, Double>?>(null)
+    val deviceGpsCoords: StateFlow<Pair<Double, Double>?> = _deviceGpsCoords.asStateFlow()
+
+    private val _activeChatConversationId = MutableStateFlow<Long?>(null)
+    val activeChatConversationId: StateFlow<Long?> = _activeChatConversationId.asStateFlow()
+
+    private val _activeReelForComments = MutableStateFlow<Long?>(null)
+    val activeReelForComments: StateFlow<Long?> = _activeReelForComments.asStateFlow()
+
+    private val _inspectedProfileUser = MutableStateFlow<UserEntity?>(null)
+    val inspectedProfileUser: StateFlow<UserEntity?> = _inspectedProfileUser.asStateFlow()
+
+    val authState: StateFlow<AuthUiState> = sessionManager.currentUserIdFlow
+        .flatMapLatest { userId ->
+            if (userId == null) {
+                flowOf(AuthUiState.Unauthenticated)
+            } else {
+                repository.observeCurrentUser(userId).map { user ->
+                    if (user == null || user.isSuspended) AuthUiState.Unauthenticated
+                    else AuthUiState.Authenticated(user)
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AuthUiState.Loading)
+
+    val currentUser: UserEntity?
+        get() = (authState.value as? AuthUiState.Authenticated)?.user
+
+    // Module data streams
+    val marketplaceItems: StateFlow<List<MarketplaceItemEntity>> = repository.observeMarketplace()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val properties: StateFlow<List<PropertyEntity>> = repository.observeProperties()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val jobs: StateFlow<List<JobServiceEntity>> = repository.observeJobs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val myJobApplications: StateFlow<List<JobApplicationEntity>> = authState
+        .flatMapLatest { state ->
+            if (state is AuthUiState.Authenticated) repository.observeMyApplications(state.user.id)
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val newsArticles: StateFlow<List<NewsArticleEntity>> = repository.observeNews()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val matrimonyProfiles: StateFlow<List<MatrimonyProfileEntity>> = repository.observeMatrimonyProfiles()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val sentInterests: StateFlow<List<MatrimonyInterestEntity>> = authState
+        .flatMapLatest { state ->
+            if (state is AuthUiState.Authenticated) repository.observeSentInterests(state.user.id)
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val reels: StateFlow<List<ReelEntity>> = repository.observeReels()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activeReelComments: StateFlow<List<ReelCommentEntity>> = _activeReelForComments
+        .flatMapLatest { reelId ->
+            if (reelId == null) flowOf(emptyList())
+            else repository.observeReelComments(reelId)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val mandiRates: StateFlow<List<MandiRateEntity>> = repository.observeMandiRates()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val farmerServices: StateFlow<List<FarmerServiceEntity>> = repository.observeFarmerServices()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val rechargeHistory: StateFlow<List<RechargeHistoryEntity>> = authState
+        .flatMapLatest { state ->
+            if (state is AuthUiState.Authenticated) repository.observeUserRecharges(state.user.id)
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val conversations: StateFlow<List<ConversationEntity>> = authState
+        .flatMapLatest { state ->
+            if (state is AuthUiState.Authenticated) repository.observeConversations(state.user.id)
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activeMessages: StateFlow<List<ChatMessageEntity>> = _activeChatConversationId
+        .flatMapLatest { convId ->
+            if (convId == null) flowOf(emptyList())
+            else repository.observeMessages(convId)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val nearbyPeople: StateFlow<List<NearbyPersonUi>> = combine(
+        authState,
+        _deviceGpsCoords,
+        selectedCity
+    ) { auth, gps, city ->
+        Triple(auth, gps, city)
+    }.flatMapLatest { (auth, gps, city) ->
+        if (auth !is AuthUiState.Authenticated) {
+            flowOf(emptyList())
+        } else {
+            val cityCoords = IndianCities.findByName(city)
+            val lat = gps?.first ?: cityCoords?.latitude ?: auth.user.latitude
+            val lon = gps?.second ?: cityCoords?.longitude ?: auth.user.longitude
+            repository.observeNearbyPeople(auth.user.id, lat, lon)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Admin streams
+    val allUsersAdmin: StateFlow<List<UserEntity>> = repository.observeAllUsers()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allMarketplaceAdmin: StateFlow<List<MarketplaceItemEntity>> = repository.observeAllMarketplaceAdmin()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allPropertiesAdmin: StateFlow<List<PropertyEntity>> = repository.observeAllPropertiesAdmin()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allJobsAdmin: StateFlow<List<JobServiceEntity>> = repository.observeAllJobsAdmin()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allReelsAdmin: StateFlow<List<ReelEntity>> = repository.observeAllReelsAdmin()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allNewsAdmin: StateFlow<List<NewsArticleEntity>> = repository.observeAllNewsAdmin()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allRechargesAdmin: StateFlow<List<RechargeHistoryEntity>> = repository.observeAllRecharges()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        viewModelScope.launch {
+            repository.ensureSeedData()
+            _hasExistingAdmin.value = repository.hasAnyAdmin()
+        }
+    }
+
+    // --- UI Preferences & Controls ---
+    fun toggleLanguage() {
+        viewModelScope.launch {
+            val next = if (language.value == AppLanguage.ENGLISH) AppLanguage.HINDI else AppLanguage.ENGLISH
+            sessionManager.setLanguage(next)
+        }
+    }
+
+    fun setSelectedCity(city: String) {
+        viewModelScope.launch {
+            sessionManager.setSelectedCity(city)
+        }
+    }
+
+    fun setDarkTheme(enabled: Boolean) {
+        viewModelScope.launch {
+            sessionManager.setDarkTheme(enabled)
+        }
+    }
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun selectBazaarSection(section: BazaarSection) {
+        _activeBazaarSection.value = section
+    }
+
+    fun clearStatusBanner() {
+        _statusBanner.value = null
+    }
+
+    fun clearAuthError() {
+        _authError.value = null
+    }
+
+    fun inspectProfile(user: UserEntity?) {
+        _inspectedProfileUser.value = user
+    }
+
+    fun openReelComments(reelId: Long?) {
+        _activeReelForComments.value = reelId
+    }
+
+    fun selectChatConversation(conversationId: Long?) {
+        _activeChatConversationId.value = conversationId
+    }
+
+    // --- Auth ---
+    fun signIn(identifier: String, password: String) {
+        viewModelScope.launch {
+            _authBusy.value = true
+            _authError.value = null
+            val res = repository.login(identifier, password)
+            res.onSuccess { user ->
+                sessionManager.setCurrentUserId(user.id)
+                _hasExistingAdmin.value = repository.hasAnyAdmin()
+            }.onFailure { err ->
+                _authError.value = err.message ?: "Authentication failed"
+            }
+            _authBusy.value = false
+        }
+    }
+
+    fun register(
+        fullName: String,
+        identifier: String,
+        password: String,
+        city: String,
+        profession: String,
+        isPrivate: Boolean,
+        claimAdmin: Boolean
+    ) {
+        viewModelScope.launch {
+            _authBusy.value = true
+            _authError.value = null
+            val res = repository.registerUser(fullName, identifier, password, city, profession, isPrivate, claimAdmin)
+            res.onSuccess { user ->
+                sessionManager.setCurrentUserId(user.id)
+                _hasExistingAdmin.value = repository.hasAnyAdmin()
+            }.onFailure { err ->
+                _authError.value = err.message ?: "Registration failed"
+            }
+            _authBusy.value = false
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            _activeChatConversationId.value = null
+            sessionManager.setCurrentUserId(null)
+        }
+    }
+
+    fun claimFirstRunAdmin() {
+        val user = currentUser ?: return
+        viewModelScope.launch {
+            val res = repository.claimAdminIfUnclaimed(user.id)
+            _hasExistingAdmin.value = repository.hasAnyAdmin()
+            res.onSuccess {
+                _statusBanner.value = if (language.value == AppLanguage.HINDI)
+                    "एडमिन भूमिका सफलतापूर्वक सक्रिय हो गई" else "Admin role activated"
+            }.onFailure {
+                _statusBanner.value = it.message
+            }
+        }
+    }
+
+    // --- Location ---
+    fun refreshDeviceLocation() {
+        val user = currentUser ?: return
+        viewModelScope.launch {
+            val coords = locationHelper.fetchCoarseLocation()
+            if (coords != null) {
+                _deviceGpsCoords.value = coords.latitude to coords.longitude
+                repository.updateUserLocation(
+                    userId = user.id,
+                    city = coords.nearestCity.nameEn,
+                    state = coords.nearestCity.state,
+                    lat = coords.latitude,
+                    lon = coords.longitude
+                )
+                sessionManager.setSelectedCity(coords.nearestCity.nameEn)
+                _statusBanner.value = if (language.value == AppLanguage.HINDI)
+                    "लोकेशन अपडेट: ${coords.nearestCity.nameHi}"
+                else "Location updated: ${coords.nearestCity.nameEn}"
+            } else {
+                _statusBanner.value = if (language.value == AppLanguage.HINDI)
+                    "जीपीएस उपलब्ध नहीं, शहर के आधार पर दिखाया जा रहा है"
+                else "Using selected city coordinates"
+            }
+        }
+    }
+
+    // --- Profile ---
+    fun togglePrivacy(isPrivate: Boolean) {
+        val user = currentUser ?: return
+        viewModelScope.launch {
+            repository.updatePrivacy(user.id, isPrivate)
+        }
+    }
+
+    fun updateProfile(fullName: String, city: String, profession: String, bio: String) {
+        val user = currentUser ?: return
+        viewModelScope.launch {
+            repository.updateProfile(user.id, fullName, city, profession, bio)
+            _statusBanner.value = if (language.value == AppLanguage.HINDI) "प्रोफ़ाइल सहेजी गई" else "Profile updated"
+        }
+    }
+
+    // --- Marketplace ---
+    fun createMarketplaceItem(
+        title: String,
+        description: String,
+        priceInr: Long,
+        category: String,
+        condition: String,
+        city: String,
+        imageUri: String?
+    ) {
+        val user = currentUser ?: return
+        val cityObj = IndianCities.findByName(city) ?: IndianCities.all.first()
+        viewModelScope.launch {
+            repository.addMarketplaceItem(
+                MarketplaceItemEntity(
+                    sellerId = user.id,
+                    sellerName = user.fullName,
+                    title = title.trim(),
+                    titleHi = title.trim(),
+                    description = description.trim(),
+                    descriptionHi = description.trim(),
+                    priceInr = priceInr,
+                    category = category,
+                    condition = condition,
+                    city = cityObj.nameEn,
+                    state = cityObj.state,
+                    imageUri = imageUri
+                )
+            )
+            _statusBanner.value = if (language.value == AppLanguage.HINDI) "बाज़ार में लिस्टिंग जुड़ गई" else "Listing posted!"
+        }
+    }
+
+    fun markMarketplaceSold(itemId: Long) {
+        viewModelScope.launch { repository.updateMarketplaceStatus(itemId, "SOLD") }
+    }
+
+    // --- Property ---
+    fun createProperty(
+        title: String,
+        listingType: String,
+        propertyType: String,
+        priceLabel: String,
+        bhk: Int,
+        areaSqFt: Int,
+        city: String,
+        description: String
+    ) {
+        val user = currentUser ?: return
+        val cityObj = IndianCities.findByName(city) ?: IndianCities.all.first()
+        viewModelScope.launch {
+            repository.addProperty(
+                PropertyEntity(
+                    ownerId = user.id,
+                    ownerName = user.fullName,
+                    title = title.trim(),
+                    titleHi = title.trim(),
+                    listingType = listingType,
+                    propertyType = propertyType,
+                    priceLabel = priceLabel.trim(),
+                    bhk = bhk,
+                    areaSqFt = areaSqFt,
+                    city = cityObj.nameEn,
+                    state = cityObj.state,
+                    description = description.trim(),
+                    isReraVerified = user.isVerified
+                )
+            )
+            _statusBanner.value = if (language.value == AppLanguage.HINDI) "प्रॉपर्टी पोस्ट हो गई" else "Property listed!"
+        }
+    }
+
+    // --- Jobs & Services ---
+    fun createJobOrService(
+        title: String,
+        companyOrService: String,
+        kind: String,
+        category: String,
+        salaryOrRate: String,
+        city: String,
+        description: String,
+        isHomeOrRemote: Boolean
+    ) {
+        val user = currentUser ?: return
+        val cityObj = IndianCities.findByName(city) ?: IndianCities.all.first()
+        viewModelScope.launch {
+            repository.addJob(
+                JobServiceEntity(
+                    posterId = user.id,
+                    posterName = user.fullName,
+                    title = title.trim(),
+                    titleHi = title.trim(),
+                    companyOrService = companyOrService.trim(),
+                    kind = kind,
+                    category = category,
+                    salaryOrRate = salaryOrRate.trim(),
+                    city = cityObj.nameEn,
+                    state = cityObj.state,
+                    description = description.trim(),
+                    isHomeOrRemote = isHomeOrRemote
+                )
+            )
+            _statusBanner.value = if (language.value == AppLanguage.HINDI) "पोस्ट प्रकाशित हो गई" else "Published!"
+        }
+    }
+
+    fun applyForJob(jobId: Long, note: String) {
+        val user = currentUser ?: return
+        viewModelScope.launch {
+            repository.applyForJob(jobId, user.id, user.fullName, note.trim())
+            _statusBanner.value = if (language.value == AppLanguage.HINDI) "आवेदन भेजा गया" else "Application submitted!"
+        }
+    }
+
+    // --- News ---
+    fun publishNews(titleEn: String, titleHi: String, summary: String, category: String, region: String) {
+        val user = currentUser ?: return
+        viewModelScope.launch {
+            repository.publishNews(
+                NewsArticleEntity(
+                    authorId = user.id,
+                    authorName = user.fullName,
+                    titleEn = titleEn.trim(),
+                    titleHi = titleHi.trim().ifBlank { titleEn.trim() },
+                    summaryEn = summary.trim(),
+                    summaryHi = summary.trim(),
+                    category = category,
+                    region = region
+                )
+            )
+            _statusBanner.value = if (language.value == AppLanguage.HINDI) "समाचार प्रकाशित" else "News published!"
+        }
+    }
+
+    fun likeNews(id: Long) {
+        viewModelScope.launch { repository.likeNews(id) }
+    }
+
+    fun toggleNewsBookmark(article: NewsArticleEntity) {
+        viewModelScope.launch { repository.toggleNewsBookmark(article.id, !article.isBookmarked) }
+    }
+
+    // --- Matrimony ---
+    fun createMatrimonyProfile(
+        fullName: String,
+        gender: String,
+        age: Int,
+        height: String,
+        education: String,
+        occupation: String,
+        city: String,
+        community: String,
+        about: String
+    ) {
+        val user = currentUser ?: return
+        val cityObj = IndianCities.findByName(city) ?: IndianCities.all.first()
+        viewModelScope.launch {
+            repository.addMatrimonyProfile(
+                MatrimonyProfileEntity(
+                    userId = user.id,
+                    fullName = fullName.trim(),
+                    gender = gender,
+                    age = age,
+                    height = height.trim(),
+                    education = education.trim(),
+                    occupation = occupation.trim(),
+                    city = cityObj.nameEn,
+                    state = cityObj.state,
+                    community = community.trim(),
+                    aboutEn = about.trim(),
+                    aboutHi = about.trim(),
+                    isVerified = user.isVerified
+                )
+            )
+            _statusBanner.value = if (language.value == AppLanguage.HINDI) "बायोडाटा जुड़ गया" else "Biodata added!"
+        }
+    }
+
+    fun sendMatrimonyInterest(profile: MatrimonyProfileEntity) {
+        val user = currentUser ?: return
+        viewModelScope.launch {
+            repository.sendMatrimonyInterest(profile.id, user.id, profile.userId)
+            _statusBanner.value = if (language.value == AppLanguage.HINDI)
+                "${profile.fullName} को रुचि भेजी गई"
+            else "Interest sent to ${profile.fullName}"
+        }
+    }
+
+    // --- Reels ---
+    fun uploadReel(title: String, category: String, videoUri: String?) {
+        val user = currentUser ?: return
+        viewModelScope.launch {
+            repository.uploadReel(
+                ReelEntity(
+                    creatorId = user.id,
+                    creatorName = user.fullName,
+                    creatorCity = user.city,
+                    titleEn = title.trim(),
+                    titleHi = title.trim(),
+                    category = category,
+                    videoUri = videoUri,
+                    accentHex = 0xFFD95603
+                )
+            )
+            _statusBanner.value = if (language.value == AppLanguage.HINDI) "रील अपलोड हो गई" else "Reel uploaded!"
+        }
+    }
+
+    fun toggleReelLike(reelId: Long) {
+        viewModelScope.launch { repository.toggleReelLike(reelId) }
+    }
+
+    fun addReelComment(reelId: Long, text: String) {
+        val user = currentUser ?: return
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            repository.addReelComment(reelId, user.id, user.fullName, text.trim())
+        }
+    }
+
+    // --- Farmer Services ---
+    fun createFarmerService(title: String, serviceType: String, priceLabel: String, city: String, description: String) {
+        val user = currentUser ?: return
+        val cityObj = IndianCities.findByName(city) ?: IndianCities.all.first()
+        viewModelScope.launch {
+            repository.addFarmerService(
+                FarmerServiceEntity(
+                    sellerId = user.id,
+                    sellerName = user.fullName,
+                    titleEn = title.trim(),
+                    titleHi = title.trim(),
+                    serviceType = serviceType,
+                    priceLabel = priceLabel.trim(),
+                    city = cityObj.nameEn,
+                    state = cityObj.state,
+                    description = description.trim()
+                )
+            )
+            _statusBanner.value = if (language.value == AppLanguage.HINDI) "किसान सेवा जुड़ गई" else "Farmer service posted!"
+        }
+    }
+
+    // --- Mobile Recharge ---
+    fun performRecharge(
+        mobileNumber: String,
+        operator: String,
+        circle: String,
+        planName: String,
+        amountInr: Int,
+        validity: String,
+        isPostpaid: Boolean
+    ) {
+        val user = currentUser ?: return
+        viewModelScope.launch {
+            repository.processRecharge(
+                RechargeHistoryEntity(
+                    userId = user.id,
+                    mobileNumber = mobileNumber,
+                    operator = operator,
+                    circle = circle,
+                    planName = planName,
+                    amountInr = amountInr,
+                    validity = validity,
+                    isPostpaid = isPostpaid
+                )
+            )
+            _statusBanner.value = if (language.value == AppLanguage.HINDI)
+                "₹$amountInr का रिचार्ज सफल रहा ($operator)"
+            else "Recharge of ₹$amountInr successful ($operator)"
+        }
+    }
+
+    // --- Chat ---
+    fun startChatWith(
+        otherUserId: Long,
+        otherUserName: String,
+        contextTag: String,
+        greeting: String? = null,
+        onOpened: (Long) -> Unit
+    ) {
+        val user = currentUser ?: return
+        if (otherUserId == user.id) {
+            _statusBanner.value = if (language.value == AppLanguage.HINDI) "यह आपकी अपनी पोस्ट है" else "This is your own listing"
+            return
+        }
+        viewModelScope.launch {
+            val convId = repository.openOrCreateConversation(user, otherUserId, otherUserName, contextTag, greeting)
+            _activeChatConversationId.value = convId
+            onOpened(convId)
+        }
+    }
+
+    fun sendChatMessage(conversationId: Long, text: String) {
+        val user = currentUser ?: return
+        viewModelScope.launch {
+            repository.sendMessage(conversationId, user, text)
+        }
+    }
+
+    // --- Admin Actions ---
+    fun adminSetUserVerified(targetUserId: Long, verified: Boolean) {
+        val admin = currentUser ?: return
+        viewModelScope.launch { repository.adminToggleUserVerified(admin.id, targetUserId, verified) }
+    }
+
+    fun adminSetUserSuspended(targetUserId: Long, suspended: Boolean) {
+        val admin = currentUser ?: return
+        viewModelScope.launch { repository.adminToggleUserSuspended(admin.id, targetUserId, suspended) }
+    }
+
+    fun adminUpdateMarketplaceStatus(id: Long, status: String) {
+        val admin = currentUser ?: return
+        if (!admin.isAdmin) return
+        viewModelScope.launch { repository.updateMarketplaceStatus(id, status) }
+    }
+
+    fun adminUpdatePropertyStatus(id: Long, status: String) {
+        val admin = currentUser ?: return
+        if (!admin.isAdmin) return
+        viewModelScope.launch { repository.updatePropertyStatus(id, status) }
+    }
+
+    fun adminUpdateJobStatus(id: Long, status: String) {
+        val admin = currentUser ?: return
+        if (!admin.isAdmin) return
+        viewModelScope.launch { repository.updateJobStatus(id, status) }
+    }
+
+    fun adminUpdateReelStatus(id: Long, status: String) {
+        val admin = currentUser ?: return
+        if (!admin.isAdmin) return
+        viewModelScope.launch { repository.updateReelStatus(id, status) }
+    }
+
+    fun adminUpdateNewsStatus(id: Long, status: String) {
+        val admin = currentUser ?: return
+        if (!admin.isAdmin) return
+        viewModelScope.launch { repository.updateNewsStatus(id, status) }
+    }
+
+    fun adminUpdateMandiPrice(id: Long, modalPrice: Int, trend: String) {
+        val admin = currentUser ?: return
+        if (!admin.isAdmin) return
+        viewModelScope.launch { repository.updateMandiRate(id, modalPrice, trend) }
+    }
+}

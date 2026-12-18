@@ -1,0 +1,283 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apartment
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.example.data.local.AppLanguage
+import com.example.data.local.PropertyEntity
+import com.example.data.local.UserEntity
+import com.example.ui.components.CityDropdownField
+import com.example.ui.components.EmptyModuleState
+import com.example.ui.components.SectionHeaderRow
+import com.example.ui.components.StatusPill
+import com.example.ui.i18n.LocalStrings
+
+@Composable
+fun PropertyScreen(
+    currentUser: UserEntity,
+    language: AppLanguage,
+    selectedCity: String,
+    searchQuery: String,
+    properties: List<PropertyEntity>,
+    onCreateProperty: (String, String, String, String, Int, Int, String, String) -> Unit,
+    onMessageOwner: (Long, String, String) -> Unit
+) {
+    val strings = LocalStrings.current
+    var filterType by remember { mutableStateOf("ALL") }
+    var showCreate by remember { mutableStateOf(false) }
+
+    val filtered = remember(properties, selectedCity, searchQuery, filterType) {
+        properties.filter { prop ->
+            val cityOk = selectedCity == "All India" || prop.city.equals(selectedCity, ignoreCase = true)
+            val typeOk = filterType == "ALL" || prop.listingType == filterType
+            val qOk = searchQuery.isBlank() ||
+                prop.title.contains(searchQuery, ignoreCase = true) ||
+                prop.city.contains(searchQuery, ignoreCase = true)
+            cityOk && typeOk && qOk
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            SectionHeaderRow(
+                title = strings.property,
+                actionLabel = "+ ${strings.postListing}",
+                onActionClick = { showCreate = true }
+            )
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("ALL" to "All", "BUY" to "Buy", "RENT" to "Rent").forEach { (key, label) ->
+                    FilterChip(
+                        selected = filterType == key,
+                        onClick = { filterType = key },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            item {
+                EmptyModuleState(
+                    icon = Icons.Filled.Apartment,
+                    title = if (language == AppLanguage.HINDI) "कोई प्रॉपर्टी नहीं मिली" else "No properties found",
+                    subtitle = if (language == AppLanguage.HINDI) "नया प्लॉट या फ्लैट जोड़ें।" else "Post a house, apartment, plot, or commercial space."
+                )
+            }
+        } else {
+            items(filtered, key = { it.id }) { prop ->
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                StatusPill(text = prop.listingType)
+                                StatusPill(
+                                    text = prop.propertyType.replace("_", " "),
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                            if (prop.isReraVerified) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Verified,
+                                        contentDescription = "RERA Verified",
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "RERA",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = if (language == AppLanguage.HINDI) prop.titleHi else prop.title,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "${if (prop.bhk > 0) "${prop.bhk} BHK • " else ""}${prop.areaSqFt} sq.ft • ${prop.city}, ${prop.state}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            text = prop.description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = prop.priceLabel,
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (prop.ownerId != currentUser.id) {
+                                Button(
+                                    onClick = { onMessageOwner(prop.ownerId, prop.ownerName, "Property: ${prop.title}") },
+                                    modifier = Modifier.testTag("property_chat_${prop.id}")
+                                ) {
+                                    Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(strings.messageSeller)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreate) {
+        CreatePropertyDialog(
+            defaultCity = currentUser.city,
+            onDismiss = { showCreate = false },
+            onSubmit = { title, listingType, propType, price, bhk, sqft, city, desc ->
+                onCreateProperty(title, listingType, propType, price, bhk, sqft, city, desc)
+                showCreate = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun CreatePropertyDialog(
+    defaultCity: String,
+    onDismiss: () -> Unit,
+    onSubmit: (String, String, String, String, Int, Int, String, String) -> Unit
+) {
+    val strings = LocalStrings.current
+    var title by remember { mutableStateOf("") }
+    var listingType by remember { mutableStateOf("BUY") }
+    var propertyType by remember { mutableStateOf("APARTMENT") }
+    var priceLabel by remember { mutableStateOf("") }
+    var bhkText by remember { mutableStateOf("2") }
+    var areaText by remember { mutableStateOf("1100") }
+    var city by remember { mutableStateOf(defaultCity) }
+    var desc by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${strings.postListing} • ${strings.property}") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Property Headline") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("BUY", "RENT").forEach { t ->
+                        FilterChip(selected = listingType == t, onClick = { listingType = t }, label = { Text(t) })
+                    }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf("APARTMENT", "INDEPENDENT_HOUSE", "PLOT", "COMMERCIAL")) { pt ->
+                        FilterChip(
+                            selected = propertyType == pt,
+                            onClick = { propertyType = pt },
+                            label = { Text(pt.replace("_", " ")) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = priceLabel,
+                    onValueChange = { priceLabel = it },
+                    label = { Text("Price (e.g. ₹65 Lakhs or ₹22,000/mo)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = bhkText,
+                        onValueChange = { bhkText = it.filter { c -> c.isDigit() } },
+                        label = { Text("BHK") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = areaText,
+                        onValueChange = { areaText = it.filter { c -> c.isDigit() } },
+                        label = { Text("Sq.Ft") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                CityDropdownField(selectedCity = city, onCitySelected = { city = it }, label = strings.cityLabel)
+                OutlinedTextField(
+                    value = desc,
+                    onValueChange = { desc = it },
+                    label = { Text("Details") },
+                    maxLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSubmit(
+                        title,
+                        listingType,
+                        propertyType,
+                        priceLabel,
+                        bhkText.toIntOrNull() ?: 0,
+                        areaText.toIntOrNull() ?: 1000,
+                        city,
+                        desc
+                    )
+                },
+                enabled = title.isNotBlank() && priceLabel.isNotBlank()
+            ) { Text(strings.submit) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(strings.cancel) } }
+    )
+}
