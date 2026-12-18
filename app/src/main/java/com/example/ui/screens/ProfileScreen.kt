@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,11 +12,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.local.AppLanguage
 import com.example.data.local.UserEntity
-import com.example.ui.components.CityDropdownField
+import com.example.data.location.IndianCities
+import com.example.ui.components.StateDistrictCityField
 import com.example.ui.components.StatusPill
 import com.example.ui.components.UserAvatarBadge
 import com.example.ui.i18n.LocalStrings
@@ -26,6 +30,9 @@ fun ProfileScreen(
     language: AppLanguage,
     darkTheme: Boolean,
     hasExistingAdmin: Boolean,
+    friendCount: Int = 0,
+    followerCount: Int = 0,
+    followingCount: Int = 0,
     onTogglePrivacy: (Boolean) -> Unit,
     onUpdateProfile: (String, String, String, String) -> Unit,
     onToggleLanguage: () -> Unit,
@@ -35,6 +42,7 @@ fun ProfileScreen(
     onSignOut: () -> Unit
 ) {
     val strings = LocalStrings.current
+    val context = LocalContext.current
     var showEditDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -68,7 +76,7 @@ fun ProfileScreen(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(currentUser.fullName, style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            text = "${currentUser.profession} • ${currentUser.city}, ${currentUser.state}",
+                            text = "${currentUser.profession} • ${IndianCities.formatCityWithDistrictAndState(currentUser.city, currentUser.state, language)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -103,13 +111,63 @@ fun ProfileScreen(
                     color = MaterialTheme.colorScheme.primary
                 )
 
-                OutlinedButton(
-                    onClick = { showEditDialog = true },
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (language == AppLanguage.HINDI) "प्रोफ़ाइल संपादित करें" else "Edit Profile")
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("$friendCount", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(strings.friendsLabel, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("$followerCount", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(strings.followersLabel, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("$followingCount", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(strings.followingCountLabel, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showEditDialog = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (language == AppLanguage.HINDI) "प्रोफ़ाइल संपादित करें" else "Edit Profile", maxLines = 1)
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            val shareText = if (language == AppLanguage.HINDI) {
+                                "अपना भारत पर ${currentUser.fullName} (${currentUser.city}) से जुड़ें! #अपनाभारत"
+                            } else {
+                                "Connect with ${currentUser.fullName} (${currentUser.city}) on Apna Bharat! #ApnaBharat"
+                            }
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(intent, strings.shareAction)) }
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = strings.shareAction, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.shareAction, maxLines = 1)
+                    }
                 }
             }
         }
@@ -221,9 +279,12 @@ fun ProfileScreen(
             onDismissRequest = { showEditDialog = false },
             title = { Text(if (language == AppLanguage.HINDI) "प्रोफ़ाइल अपडेट" else "Edit Profile") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(strings.fullName) }, singleLine = true)
-                    CityDropdownField(selectedCity = city, onCitySelected = { city = it }, label = strings.cityLabel)
+                    StateDistrictCityField(selectedCity = city, onCitySelected = { city = it }, label = strings.cityLabel, language = language)
                     OutlinedTextField(value = profession, onValueChange = { profession = it }, label = { Text(strings.professionLabel) }, singleLine = true)
                     OutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text("Bio") }, maxLines = 3)
                 }

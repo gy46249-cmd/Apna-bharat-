@@ -27,6 +27,8 @@ import coil.compose.AsyncImage
 import com.example.data.local.AppLanguage
 import com.example.data.local.MarketplaceItemEntity
 import com.example.data.local.UserEntity
+import com.example.data.location.IndianCities
+import com.example.data.location.LocationFilter
 import com.example.ui.components.*
 import com.example.ui.i18n.LocalStrings
 
@@ -34,11 +36,13 @@ import com.example.ui.i18n.LocalStrings
 fun MarketplaceScreen(
     currentUser: UserEntity,
     language: AppLanguage,
-    selectedCity: String,
+    locationFilter: LocationFilter,
     searchQuery: String,
     items: List<MarketplaceItemEntity>,
+    usersById: Map<Long, UserEntity>,
     onCreateItem: (String, String, Long, String, String, String, String?) -> Unit,
     onMarkSold: (Long) -> Unit,
+    onInspectPoster: (Long, String, String) -> Unit,
     onMessageSeller: (Long, String, String) -> Unit
 ) {
     val strings = LocalStrings.current
@@ -46,15 +50,15 @@ fun MarketplaceScreen(
     var selectedCategory by remember { mutableStateOf("All") }
     var showCreateDialog by remember { mutableStateOf(false) }
 
-    val filtered = remember(items, selectedCity, searchQuery, selectedCategory) {
+    val filtered = remember(items, locationFilter, searchQuery, selectedCategory) {
         items.filter { item ->
-            val cityOk = selectedCity == "All India" || item.city.equals(selectedCity, ignoreCase = true)
+            val locOk = IndianCities.matchesLocation(item.city, item.state, locationFilter)
             val catOk = selectedCategory == "All" || item.category.equals(selectedCategory, ignoreCase = true)
             val qOk = searchQuery.isBlank() ||
                 item.title.contains(searchQuery, ignoreCase = true) ||
                 item.titleHi.contains(searchQuery, ignoreCase = true) ||
                 item.description.contains(searchQuery, ignoreCase = true)
-            cityOk && catOk && qOk
+            locOk && catOk && qOk
         }
     }
 
@@ -151,33 +155,50 @@ fun MarketplaceScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            val posterUser = usersById[item.sellerId]
+                            val isOwnPost = item.sellerId == currentUser.id
+                            val contextTag = "Marketplace: ${item.title}"
+                            PosterInfoBar(
+                                posterName = item.sellerName,
+                                posterUser = posterUser,
+                                isOwnPost = isOwnPost,
+                                locationText = IndianCities.formatCityWithDistrictAndState(item.city, item.state, language),
+                                language = language,
+                                modifier = Modifier.testTag("market_poster_${item.id}"),
+                                onClick = { onInspectPoster(item.sellerId, item.sellerName, contextTag) }
+                            )
+                            Text(
+                                text = formatInr(item.priceInr),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
-                                    Text(
-                                        text = formatInr(item.priceInr),
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = "${if (language == AppLanguage.HINDI) "विक्रेता:" else "Seller:"} ${item.sellerName}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                if (item.sellerId == currentUser.id && item.status == "ACTIVE") {
-                                    OutlinedButton(onClick = { onMarkSold(item.id) }) {
+                                ContactPosterButton(
+                                    isOwnPost = isOwnPost,
+                                    language = language,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("market_contact_${item.id}"),
+                                    onClick = { onInspectPoster(item.sellerId, item.sellerName, contextTag) }
+                                )
+                                if (isOwnPost && item.status == "ACTIVE") {
+                                    Button(
+                                        onClick = { onMarkSold(item.id) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
                                         Text(if (language == AppLanguage.HINDI) "बिक गया" else "Mark Sold")
                                     }
-                                } else if (item.status == "ACTIVE") {
-                                    Button(
-                                        onClick = {
-                                            onMessageSeller(item.sellerId, item.sellerName, "Marketplace: ${item.title}")
-                                        },
-                                        modifier = Modifier.testTag("market_chat_${item.id}")
+                                } else if (!isOwnPost && item.status == "ACTIVE") {
+                                    FilledTonalButton(
+                                        onClick = { onMessageSeller(item.sellerId, item.sellerName, contextTag) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("market_chat_${item.id}")
                                     ) {
                                         Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -195,6 +216,7 @@ fun MarketplaceScreen(
     if (showCreateDialog) {
         CreateMarketplaceItemDialog(
             defaultCity = currentUser.city,
+            language = language,
             onDismiss = { showCreateDialog = false },
             onSubmit = { title, desc, price, cat, cond, city, uri ->
                 onCreateItem(title, desc, price, cat, cond, city, uri)
@@ -207,6 +229,7 @@ fun MarketplaceScreen(
 @Composable
 private fun CreateMarketplaceItemDialog(
     defaultCity: String,
+    language: AppLanguage,
     onDismiss: () -> Unit,
     onSubmit: (String, String, Long, String, String, String, String?) -> Unit
 ) {
@@ -262,10 +285,11 @@ private fun CreateMarketplaceItemDialog(
                         )
                     }
                 }
-                CityDropdownField(
+                StateDistrictCityField(
                     selectedCity = city,
                     onCitySelected = { city = it },
                     label = strings.cityLabel,
+                    language = language,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedButton(

@@ -26,6 +26,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.*
+import com.example.data.location.IndianCities
+import com.example.data.location.LocationFilter
 import com.example.data.repository.NearbyPersonUi
 import com.example.ui.components.*
 import com.example.ui.i18n.LocalStrings
@@ -43,29 +45,31 @@ private data class QuickModuleItem(
 fun HomeScreen(
     currentUser: UserEntity,
     language: AppLanguage,
-    selectedCity: String,
+    locationFilter: LocationFilter,
     searchQuery: String,
     marketplaceItems: List<MarketplaceItemEntity>,
     newsArticles: List<NewsArticleEntity>,
     nearbyPeople: List<NearbyPersonUi>,
+    usersById: Map<Long, UserEntity>,
     onSearchChange: (String) -> Unit,
     onOpenBazaarSection: (BazaarSection) -> Unit,
     onOpenReels: () -> Unit,
     onOpenChatTab: () -> Unit,
     onOpenProfileTab: () -> Unit,
     onOpenAdmin: () -> Unit,
+    onInspectPoster: (Long, String, String) -> Unit,
     onMessageSeller: (Long, String, String) -> Unit
 ) {
     val strings = LocalStrings.current
 
-    val filteredDeals = remember(marketplaceItems, selectedCity, searchQuery) {
+    val filteredDeals = remember(marketplaceItems, locationFilter, searchQuery) {
         marketplaceItems.filter { item ->
-            val cityOk = selectedCity == "All India" || item.city.equals(selectedCity, ignoreCase = true)
+            val locOk = IndianCities.matchesLocation(item.city, item.state, locationFilter)
             val queryOk = searchQuery.isBlank() ||
                 item.title.contains(searchQuery, ignoreCase = true) ||
                 item.titleHi.contains(searchQuery, ignoreCase = true) ||
                 item.category.contains(searchQuery, ignoreCase = true)
-            cityOk && queryOk
+            locOk && queryOk
         }.take(6)
     }
 
@@ -350,15 +354,62 @@ fun HomeScreen(
                                     style = MaterialTheme.typography.titleLarge,
                                     color = MaterialTheme.colorScheme.primary
                                 )
-                                OutlinedButton(
+                                Surface(
                                     onClick = {
-                                        onMessageSeller(item.sellerId, item.sellerName, item.title)
+                                        onInspectPoster(item.sellerId, item.sellerName, "Marketplace: ${item.title}")
                                     },
-                                    modifier = Modifier.fillMaxWidth()
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
                                 ) {
-                                    Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(strings.messageSeller)
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        val poster = usersById[item.sellerId]
+                                        UserAvatarBadge(
+                                            name = item.sellerName,
+                                            isVerified = poster?.isVerified == true,
+                                            sizeDp = 24
+                                        )
+                                        Text(
+                                            text = "${strings.postedByLabel}: ${item.sellerName}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            onInspectPoster(item.sellerId, item.sellerName, "Marketplace: ${item.title}")
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(strings.contactAction, maxLines = 1)
+                                    }
+                                    if (item.sellerId != currentUser.id) {
+                                        Button(
+                                            onClick = {
+                                                onMessageSeller(item.sellerId, item.sellerName, "Marketplace: ${item.title}")
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(strings.messageSeller, maxLines = 1)
+                                        }
+                                    }
                                 }
                             }
                         }

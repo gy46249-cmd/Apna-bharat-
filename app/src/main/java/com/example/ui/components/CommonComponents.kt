@@ -67,68 +67,32 @@ fun CitySelectorChip(
     onCitySelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val strings = LocalStrings.current
-    val displayCity = if (selectedCity == "All India") {
-        strings.allIndia
-    } else {
-        val found = IndianCities.findByName(selectedCity)
-        if (language == AppLanguage.HINDI) found?.nameHi ?: selectedCity else found?.nameEn ?: selectedCity
-    }
-
-    Box(modifier = modifier) {
-        Surface(
-            onClick = { expanded = true },
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .testTag("city_selector_button")
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.LocationOn,
-                    contentDescription = "Select Indian city",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = displayCity,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
-        ) {
-            DropdownMenuItem(
-                text = { Text(strings.allIndia, fontWeight = FontWeight.SemiBold) },
-                onClick = {
-                    onCitySelected("All India")
-                    expanded = false
-                }
-            )
-            HorizontalDivider()
-            IndianCities.all.forEach { city ->
-                val label = if (language == AppLanguage.HINDI) "${city.nameHi} (${city.state})" else "${city.nameEn}, ${city.state}"
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    onClick = {
-                        onCitySelected(city.nameEn)
-                        expanded = false
-                    }
-                )
+    val resolvedFilter = remember(selectedCity) {
+        if (selectedCity == IndianCities.ALL_INDIA) {
+            com.example.data.location.LocationFilter()
+        } else {
+            val found = IndianCities.findByName(selectedCity)
+            if (found != null) {
+                com.example.data.location.LocationFilter(found.state, found.districtEn, found.nameEn)
+            } else {
+                com.example.data.location.LocationFilter()
             }
         }
     }
+    LocationSelectorChip(
+        locationFilter = resolvedFilter,
+        language = language,
+        onFilterSelected = { filter ->
+            val fallbackCity = when {
+                filter.isAllIndia -> IndianCities.ALL_INDIA
+                filter.city != IndianCities.ALL -> filter.city
+                filter.district != IndianCities.ALL -> IndianCities.citiesForDistrict(filter.state, filter.district).firstOrNull()?.nameEn ?: filter.district
+                else -> IndianCities.citiesInState(filter.state).firstOrNull()?.nameEn ?: filter.state
+            }
+            onCitySelected(fallbackCity)
+        },
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -259,45 +223,21 @@ fun EmptyModuleState(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CityDropdownField(
     selectedCity: String,
     onCitySelected: (String) -> Unit,
     label: String,
+    language: AppLanguage = AppLanguage.ENGLISH,
     modifier: Modifier = Modifier
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = !expanded },
+    StateDistrictCityField(
+        selectedCity = selectedCity,
+        onCitySelected = onCitySelected,
+        label = label,
+        language = language,
         modifier = modifier
-    ) {
-        OutlinedTextField(
-            value = selectedCity,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text(label) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-        )
-        ExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
-        ) {
-            IndianCities.all.forEach { city ->
-                DropdownMenuItem(
-                    text = { Text("${city.nameEn} • ${city.state}") },
-                    onClick = {
-                        onCitySelected(city.nameEn)
-                        expanded = false
-                    }
-                )
-            }
-        }
-    }
+    )
 }
 
 @Composable

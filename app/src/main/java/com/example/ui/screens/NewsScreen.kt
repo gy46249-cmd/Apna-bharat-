@@ -17,9 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.data.local.AppLanguage
 import com.example.data.local.NewsArticleEntity
+import com.example.data.local.UserEntity
 import com.example.ui.components.EmptyModuleState
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.components.StatusPill
+import com.example.ui.components.UserAvatarBadge
 import com.example.ui.i18n.LocalStrings
 
 @Composable
@@ -27,8 +29,10 @@ fun NewsScreen(
     language: AppLanguage,
     searchQuery: String,
     articles: List<NewsArticleEntity>,
+    usersById: Map<Long, UserEntity>,
     onLikeNews: (Long) -> Unit,
     onToggleBookmark: (NewsArticleEntity) -> Unit,
+    onInspectPoster: (Long, String, String) -> Unit,
     onPublishNews: (String, String, String, String, String) -> Unit
 ) {
     val strings = LocalStrings.current
@@ -131,11 +135,21 @@ fun NewsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "By ${article.authorName}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            TextButton(
+                                onClick = {
+                                    onInspectPoster(article.authorId, article.authorName, "News: ${article.titleEn}")
+                                }
+                            ) {
+                                val authorUser = usersById[article.authorId]
+                                UserAvatarBadge(
+                                    name = article.authorName,
+                                    isVerified = authorUser?.isVerified == true,
+                                    isAdmin = authorUser?.isAdmin == true,
+                                    sizeDp = 24
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("${strings.postedByLabel}: ${article.authorName}")
+                            }
                             TextButton(onClick = { onLikeNews(article.id) }) {
                                 Icon(Icons.Filled.ThumbUp, contentDescription = "Like article", modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))

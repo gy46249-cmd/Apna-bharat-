@@ -9,6 +9,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.*
 import com.example.data.location.IndianCities
+import com.example.data.location.LocationFilter
 import com.example.data.repository.ApnaBharatRepository
 import com.example.ui.i18n.StringsEn
 import com.example.ui.i18n.StringsHi
@@ -269,5 +270,44 @@ class ApnaBharatVerificationTest {
         composeRule.onNodeWithTag("profile_open_admin_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Admin Panel").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitForIdle()
+
+        // Open Location Picker dialog, verify cascading State -> District -> City flow
+        composeRule.onNodeWithTag("city_selector_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("location_picker_dialog").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("location_search_input").performTextInput("लखनऊ")
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("लखनऊ", substring = true).onFirst().performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `pan india state district and city catalog search and filtering work correctly`() {
+        assertTrue(IndianCities.states.size >= 20)
+        val upDistricts = IndianCities.districtsForState("Uttar Pradesh")
+        assertTrue(upDistricts.any { it.nameEn == "Lucknow" })
+        assertTrue(upDistricts.any { it.nameEn == "Varanasi" })
+
+        val lucknowCities = IndianCities.citiesForDistrict("Uttar Pradesh", "Lucknow")
+        assertTrue(lucknowCities.any { it.nameEn == "Lucknow" })
+        assertTrue(lucknowCities.any { it.nameEn == "Gomti Nagar" })
+
+        // Bilingual search across Hindi and English
+        val jaipurSearch = IndianCities.search("जयपुर")
+        assertTrue(jaipurSearch.cities.any { it.nameEn == "Jaipur" && it.districtEn == "Jaipur" && it.state == "Rajasthan" })
+
+        // Whole state filter matches all cities in Uttar Pradesh
+        val upFilter = LocationFilter(state = "Uttar Pradesh", district = IndianCities.ALL, city = IndianCities.ALL)
+        assertTrue(IndianCities.matchesLocation("Lucknow", "Uttar Pradesh", upFilter))
+        assertTrue(IndianCities.matchesLocation("Varanasi", "Uttar Pradesh", upFilter))
+        assertFalse(IndianCities.matchesLocation("Jaipur", "Rajasthan", upFilter))
+
+        // District filter matches cities in that district only
+        val lkoDistFilter = LocationFilter(state = "Uttar Pradesh", district = "Lucknow", city = IndianCities.ALL)
+        assertTrue(IndianCities.matchesLocation("Gomti Nagar", "Uttar Pradesh", lkoDistFilter))
+        assertFalse(IndianCities.matchesLocation("Varanasi", "Uttar Pradesh", lkoDistFilter))
     }
 }

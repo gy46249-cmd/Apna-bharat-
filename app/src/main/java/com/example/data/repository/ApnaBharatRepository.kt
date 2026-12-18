@@ -11,6 +11,13 @@ data class NearbyPersonUi(
     val distanceKm: Double
 )
 
+enum class FriendRelationStatus {
+    NONE,
+    REQUEST_SENT,
+    REQUEST_RECEIVED,
+    FRIENDS
+}
+
 class ApnaBharatRepository(private val db: ApnaBharatDatabase) {
 
     private val userDao = db.userDao()
@@ -23,6 +30,8 @@ class ApnaBharatRepository(private val db: ApnaBharatDatabase) {
     private val farmerDao = db.farmerDao()
     private val rechargeDao = db.rechargeDao()
     private val chatDao = db.chatDao()
+    private val followDao = db.followDao()
+    private val friendDao = db.friendDao()
 
     // --- Seeding Pan-India Sample Community Data (no hardcoded admin credentials) ---
     suspend fun ensureSeedData() {
@@ -686,6 +695,8 @@ class ApnaBharatRepository(private val db: ApnaBharatDatabase) {
     fun observeMatrimonyProfiles(): Flow<List<MatrimonyProfileEntity>> = matrimonyDao.observeProfiles()
     fun observeSentInterests(userId: Long): Flow<List<MatrimonyInterestEntity>> = matrimonyDao.observeSentInterests(userId)
     suspend fun addMatrimonyProfile(profile: MatrimonyProfileEntity) = matrimonyDao.insertProfile(profile)
+    suspend fun updateMatrimonyPhotos(profileId: Long, photoUri: String?, galleryUris: String) =
+        matrimonyDao.updateProfilePhotos(profileId, photoUri, galleryUris)
     suspend fun sendMatrimonyInterest(profileId: Long, fromUserId: Long, toUserId: Long) {
         matrimonyDao.insertInterest(
             MatrimonyInterestEntity(profileId = profileId, fromUserId = fromUserId, toUserId = toUserId)
@@ -770,6 +781,56 @@ class ApnaBharatRepository(private val db: ApnaBharatDatabase) {
             )
         )
         chatDao.updateConversationPreview(conversationId, clean, now, contextTag ?: "Chat")
+    }
+
+    // --- Social Follow / Unfollow ---
+    fun observeAllFollows(): Flow<List<UserFollowEntity>> = followDao.observeAllFollows()
+
+    suspend fun toggleFollow(followerId: Long, targetUserId: Long): Boolean {
+        if (followerId == targetUserId) return false
+        return if (followDao.isFollowing(followerId, targetUserId)) {
+            followDao.deleteFollow(followerId, targetUserId)
+            false
+        } else {
+            followDao.insertFollow(UserFollowEntity(followerId = followerId, followingId = targetUserId))
+            true
+        }
+    }
+
+    // --- Facebook-style Friends & Requests ---
+    fun observeAllFriendRelations(): Flow<List<FriendRequestEntity>> = friendDao.observeAllFriendRelations()
+
+    suspend fun sendFriendRequest(senderId: Long, receiverId: Long): String {
+        if (senderId == receiverId) return "NONE"
+        val existing = friendDao.findRelationBetween(senderId, receiverId)
+        return when {
+            existing == null -> {
+                friendDao.insertRelation(
+                    FriendRequestEntity(senderId = senderId, receiverId = receiverId, status = "PENDING")
+                )
+                "SENT"
+            }
+            existing.status == "PENDING" && existing.receiverId == senderId -> {
+                friendDao.updateStatus(existing.id, "ACCEPTED")
+                "ACCEPTED"
+            }
+            else -> existing.status
+        }
+    }
+
+    suspend fun acceptFriendRequest(currentUserId: Long, senderUserId: Long): Boolean {
+        val existing = friendDao.findRelationBetween(currentUserId, senderUserId) ?: return false
+        if (existing.status == "PENDING" && existing.receiverId == currentUserId) {
+            friendDao.updateStatus(existing.id, "ACCEPTED")
+            return true
+        }
+        return false
+    }
+
+    suspend fun removeOrDeclineFriend(userId: Long, otherUserId: Long): Boolean {
+        val existing = friendDao.findRelationBetween(userId, otherUserId) ?: return false
+        friendDao.deleteRelationById(existing.id)
+        return true
     }
 
     // --- Admin Actions (enforces caller isAdmin) ---

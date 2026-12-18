@@ -30,8 +30,12 @@ import com.example.data.local.AppLanguage
 import com.example.data.local.FarmerServiceEntity
 import com.example.data.local.MandiRateEntity
 import com.example.data.local.UserEntity
-import com.example.ui.components.CityDropdownField
+import com.example.data.location.IndianCities
+import com.example.data.location.LocationFilter
+import com.example.ui.components.ContactPosterButton
+import com.example.ui.components.PosterInfoBar
 import com.example.ui.components.SectionHeaderRow
+import com.example.ui.components.StateDistrictCityField
 import com.example.ui.components.StatusPill
 import com.example.ui.i18n.LocalStrings
 import com.example.ui.theme.SemanticError
@@ -41,13 +45,20 @@ import com.example.ui.theme.SemanticSuccess
 fun FarmerScreen(
     currentUser: UserEntity,
     language: AppLanguage,
+    locationFilter: LocationFilter,
     mandiRates: List<MandiRateEntity>,
     services: List<FarmerServiceEntity>,
+    usersById: Map<Long, UserEntity>,
     onCreateService: (String, String, String, String, String) -> Unit,
+    onInspectPoster: (Long, String, String) -> Unit,
     onMessageSeller: (Long, String, String) -> Unit
 ) {
     val strings = LocalStrings.current
     var showCreate by remember { mutableStateOf(false) }
+
+    val filteredServices = remember(services, locationFilter) {
+        services.filter { IndianCities.matchesLocation(it.city, it.state, locationFilter) }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -161,7 +172,7 @@ fun FarmerScreen(
             )
         }
 
-        items(services, key = { it.id }) { service ->
+        items(filteredServices, key = { it.id }) { service ->
             Card(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -187,20 +198,40 @@ fun FarmerScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    val posterUser = usersById[service.sellerId]
+                    val isOwnPost = service.sellerId == currentUser.id
+                    val contextTag = "Kisan: ${service.titleEn}"
+                    PosterInfoBar(
+                        posterName = service.sellerName,
+                        posterUser = posterUser,
+                        isOwnPost = isOwnPost,
+                        locationText = IndianCities.formatCityWithDistrictAndState(service.city, service.state, language),
+                        language = language,
+                        onClick = { onInspectPoster(service.sellerId, service.sellerName, contextTag) }
+                    )
+                    Text(
+                        text = service.priceLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = service.priceLabel,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.tertiary
+                        ContactPosterButton(
+                            isOwnPost = isOwnPost,
+                            language = language,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onInspectPoster(service.sellerId, service.sellerName, contextTag) }
                         )
-                        if (service.sellerId != currentUser.id) {
-                            Button(onClick = {
-                                onMessageSeller(service.sellerId, service.sellerName, "Kisan: ${service.titleEn}")
-                            }) {
+                        if (!isOwnPost) {
+                            FilledTonalButton(
+                                onClick = { onMessageSeller(service.sellerId, service.sellerName, contextTag) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                            ) {
                                 Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(strings.messageSeller)
@@ -250,7 +281,7 @@ fun FarmerScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    CityDropdownField(selectedCity = city, onCitySelected = { city = it }, label = strings.cityLabel)
+                    StateDistrictCityField(selectedCity = city, onCitySelected = { city = it }, label = strings.cityLabel, language = language)
                     OutlinedTextField(
                         value = desc,
                         onValueChange = { desc = it },

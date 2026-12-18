@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.AppLanguage
 import com.example.ui.components.BilingualToggleChip
-import com.example.ui.components.CityDropdownField
+import com.example.ui.components.StateDistrictCityField
 import com.example.ui.i18n.LocalStrings
 
 @Composable
@@ -208,10 +208,11 @@ fun AuthScreen(
 
                         AnimatedVisibility(visible = isRegisterMode) {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                CityDropdownField(
+                                StateDistrictCityField(
                                     selectedCity = city,
                                     onCitySelected = { city = it },
                                     label = strings.cityLabel,
+                                    language = language,
                                     modifier = Modifier.fillMaxWidth()
                                 )
 

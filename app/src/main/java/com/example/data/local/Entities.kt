@@ -128,6 +128,8 @@ data class MatrimonyProfileEntity(
     val community: String,
     val aboutEn: String,
     val aboutHi: String,
+    val photoUri: String? = null,
+    val galleryUris: String = "",
     val isVerified: Boolean = true,
     val createdAt: Long = System.currentTimeMillis()
 )
@@ -234,5 +236,28 @@ data class ChatMessageEntity(
     val senderId: Long,
     val senderName: String,
     val text: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "user_follows",
+    indices = [Index(value = ["followerId", "followingId"], unique = true)]
+)
+data class UserFollowEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val followerId: Long,
+    val followingId: Long,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "friend_requests",
+    indices = [Index(value = ["senderId", "receiverId"], unique = true)]
+)
+data class FriendRequestEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val senderId: Long,
+    val receiverId: Long,
+    val status: String = "PENDING", // PENDING, ACCEPTED
     val createdAt: Long = System.currentTimeMillis()
 )

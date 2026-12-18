@@ -19,9 +19,13 @@ import com.example.data.local.AppLanguage
 import com.example.data.local.JobApplicationEntity
 import com.example.data.local.JobServiceEntity
 import com.example.data.local.UserEntity
-import com.example.ui.components.CityDropdownField
+import com.example.data.location.IndianCities
+import com.example.data.location.LocationFilter
+import com.example.ui.components.ContactPosterButton
 import com.example.ui.components.EmptyModuleState
+import com.example.ui.components.PosterInfoBar
 import com.example.ui.components.SectionHeaderRow
+import com.example.ui.components.StateDistrictCityField
 import com.example.ui.components.StatusPill
 import com.example.ui.i18n.LocalStrings
 
@@ -29,12 +33,14 @@ import com.example.ui.i18n.LocalStrings
 fun JobsScreen(
     currentUser: UserEntity,
     language: AppLanguage,
-    selectedCity: String,
+    locationFilter: LocationFilter,
     searchQuery: String,
     jobs: List<JobServiceEntity>,
     myApplications: List<JobApplicationEntity>,
+    usersById: Map<Long, UserEntity>,
     onCreateJob: (String, String, String, String, String, String, String, Boolean) -> Unit,
     onApplyJob: (Long, String) -> Unit,
+    onInspectPoster: (Long, String, String) -> Unit,
     onMessagePoster: (Long, String, String) -> Unit
 ) {
     val strings = LocalStrings.current
@@ -43,14 +49,14 @@ fun JobsScreen(
     var applyTarget by remember { mutableStateOf<JobServiceEntity?>(null) }
     val appliedIds = remember(myApplications) { myApplications.map { it.jobId }.toSet() }
 
-    val filtered = remember(jobs, selectedCity, searchQuery, kindFilter) {
+    val filtered = remember(jobs, locationFilter, searchQuery, kindFilter) {
         jobs.filter { job ->
-            val cityOk = selectedCity == "All India" || job.city.equals(selectedCity, ignoreCase = true)
+            val locOk = IndianCities.matchesLocation(job.city, job.state, locationFilter)
             val kindOk = kindFilter == "ALL" || job.kind == kindFilter
             val qOk = searchQuery.isBlank() ||
                 job.title.contains(searchQuery, ignoreCase = true) ||
                 job.companyOrService.contains(searchQuery, ignoreCase = true)
-            cityOk && kindOk && qOk
+            locOk && kindOk && qOk
         }
     }
 
@@ -133,30 +139,43 @@ fun JobsScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        val posterUser = usersById[job.posterId]
+                        val isOwnPost = job.posterId == currentUser.id
+                        val contextTag = "${job.kind}: ${job.title}"
+                        PosterInfoBar(
+                            posterName = job.posterName,
+                            posterUser = posterUser,
+                            isOwnPost = isOwnPost,
+                            locationText = IndianCities.formatCityWithDistrictAndState(job.city, job.state, language),
+                            language = language,
+                            onClick = { onInspectPoster(job.posterId, job.posterName, contextTag) }
+                        )
+                        Text(
+                            text = job.salaryOrRate,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = job.salaryOrRate,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary
+                            ContactPosterButton(
+                                isOwnPost = isOwnPost,
+                                language = language,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onInspectPoster(job.posterId, job.posterName, contextTag) }
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (job.posterId != currentUser.id) {
-                                    OutlinedButton(
-                                        onClick = { onMessagePoster(job.posterId, job.posterName, "${job.kind}: ${job.title}") }
-                                    ) {
-                                        Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    }
-                                    Button(
-                                        onClick = { applyTarget = job },
-                                        enabled = !isApplied,
-                                        modifier = Modifier.testTag("job_apply_${job.id}")
-                                    ) {
-                                        Text(if (isApplied) strings.applied else strings.applyNow)
-                                    }
+                            if (!isOwnPost) {
+                                Button(
+                                    onClick = { applyTarget = job },
+                                    enabled = !isApplied,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("job_apply_${job.id}")
+                                ) {
+                                    Text(if (isApplied) strings.applied else strings.applyNow, maxLines = 1)
                                 }
                             }
                         }
@@ -169,6 +188,7 @@ fun JobsScreen(
     if (showCreate) {
         CreateJobDialog(
             defaultCity = currentUser.city,
+            language = language,
             onDismiss = { showCreate = false },
             onSubmit = { title, company, kind, cat, salary, city, desc, homeRemote ->
                 onCreateJob(title, company, kind, cat, salary, city, desc, homeRemote)
@@ -207,6 +227,7 @@ fun JobsScreen(
 @Composable
 private fun CreateJobDialog(
     defaultCity: String,
+    language: AppLanguage,
     onDismiss: () -> Unit,
     onSubmit: (String, String, String, String, String, String, String, Boolean) -> Unit
 ) {
@@ -254,7 +275,7 @@ private fun CreateJobDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                CityDropdownField(selectedCity = city, onCitySelected = { city = it }, label = strings.cityLabel)
+                StateDistrictCityField(selectedCity = city, onCitySelected = { city = it }, label = strings.cityLabel, language = language)
                 OutlinedTextField(
                     value = desc,
                     onValueChange = { desc = it },

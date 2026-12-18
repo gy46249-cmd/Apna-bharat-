@@ -5,8 +5,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.*
 import com.example.data.location.IndianCities
+import com.example.data.location.LocationFilter
 import com.example.data.location.LocationHelper
 import com.example.data.repository.ApnaBharatRepository
+import com.example.data.repository.FriendRelationStatus
 import com.example.data.repository.NearbyPersonUi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -22,6 +24,12 @@ sealed interface AuthUiState {
     data class Authenticated(val user: UserEntity) : AuthUiState
 }
 
+data class InspectedPosterTarget(
+    val userId: Long,
+    val fallbackName: String,
+    val contextTag: String
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class ApnaBharatViewModel @JvmOverloads constructor(
     application: Application
@@ -34,6 +42,9 @@ class ApnaBharatViewModel @JvmOverloads constructor(
 
     val language: StateFlow<AppLanguage> = sessionManager.languageFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppLanguage.ENGLISH)
+
+    val locationFilter: StateFlow<LocationFilter> = sessionManager.locationFilterFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LocationFilter())
 
     val selectedCity: StateFlow<String> = sessionManager.selectedCityFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "All India")
@@ -70,6 +81,9 @@ class ApnaBharatViewModel @JvmOverloads constructor(
 
     private val _inspectedProfileUser = MutableStateFlow<UserEntity?>(null)
     val inspectedProfileUser: StateFlow<UserEntity?> = _inspectedProfileUser.asStateFlow()
+
+    private val _inspectedPosterTarget = MutableStateFlow<InspectedPosterTarget?>(null)
+    val inspectedPosterTarget: StateFlow<InspectedPosterTarget?> = _inspectedPosterTarget.asStateFlow()
 
     val authState: StateFlow<AuthUiState> = sessionManager.currentUserIdFlow
         .flatMapLatest { userId ->
@@ -157,23 +171,85 @@ class ApnaBharatViewModel @JvmOverloads constructor(
     val nearbyPeople: StateFlow<List<NearbyPersonUi>> = combine(
         authState,
         _deviceGpsCoords,
-        selectedCity
-    ) { auth, gps, city ->
-        Triple(auth, gps, city)
-    }.flatMapLatest { (auth, gps, city) ->
+        locationFilter
+    ) { auth, gps, filter ->
+        Triple(auth, gps, filter)
+    }.flatMapLatest { (auth, gps, filter) ->
         if (auth !is AuthUiState.Authenticated) {
             flowOf(emptyList())
         } else {
-            val cityCoords = IndianCities.findByName(city)
-            val lat = gps?.first ?: cityCoords?.latitude ?: auth.user.latitude
-            val lon = gps?.second ?: cityCoords?.longitude ?: auth.user.longitude
+            val filterCoords = IndianCities.referenceCoordinates(filter)
+            val lat = gps?.first ?: filterCoords?.first ?: auth.user.latitude
+            val lon = gps?.second ?: filterCoords?.second ?: auth.user.longitude
             repository.observeNearbyPeople(auth.user.id, lat, lon)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Admin streams
+    // Admin & directory streams
     val allUsersAdmin: StateFlow<List<UserEntity>> = repository.observeAllUsers()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val usersById: StateFlow<Map<Long, UserEntity>> = allUsersAdmin
+        .map { users -> users.associateBy { it.id } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val allFollows: StateFlow<List<UserFollowEntity>> = repository.observeAllFollows()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val followingUserIds: StateFlow<Set<Long>> = combine(authState, allFollows) { auth, follows ->
+        if (auth is AuthUiState.Authenticated) {
+            follows.filter { it.followerId == auth.user.id }.map { it.followingId }.toSet()
+        } else {
+            emptySet()
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    val followerCounts: StateFlow<Map<Long, Int>> = allFollows
+        .map { follows -> follows.groupingBy { it.followingId }.eachCount() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val followingCounts: StateFlow<Map<Long, Int>> = allFollows
+        .map { follows -> follows.groupingBy { it.followerId }.eachCount() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val allFriendRelations: StateFlow<List<FriendRequestEntity>> = repository.observeAllFriendRelations()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val friendStatusByUserId: StateFlow<Map<Long, FriendRelationStatus>> = combine(authState, allFriendRelations) { auth, relations ->
+        if (auth !is AuthUiState.Authenticated) {
+            emptyMap()
+        } else {
+            val myId = auth.user.id
+            buildMap {
+                relations.forEach { rel ->
+                    when {
+                        rel.senderId == myId -> {
+                            put(
+                                rel.receiverId,
+                                if (rel.status == "ACCEPTED") FriendRelationStatus.FRIENDS else FriendRelationStatus.REQUEST_SENT
+                            )
+                        }
+                        rel.receiverId == myId -> {
+                            put(
+                                rel.senderId,
+                                if (rel.status == "ACCEPTED") FriendRelationStatus.FRIENDS else FriendRelationStatus.REQUEST_RECEIVED
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val friendCounts: StateFlow<Map<Long, Int>> = allFriendRelations
+        .map { relations ->
+            buildMap<Long, Int> {
+                relations.filter { it.status == "ACCEPTED" }.forEach { rel ->
+                    put(rel.senderId, (get(rel.senderId) ?: 0) + 1)
+                    put(rel.receiverId, (get(rel.receiverId) ?: 0) + 1)
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
     val allMarketplaceAdmin: StateFlow<List<MarketplaceItemEntity>> = repository.observeAllMarketplaceAdmin()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val allPropertiesAdmin: StateFlow<List<PropertyEntity>> = repository.observeAllPropertiesAdmin()
@@ -199,6 +275,12 @@ class ApnaBharatViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val next = if (language.value == AppLanguage.ENGLISH) AppLanguage.HINDI else AppLanguage.ENGLISH
             sessionManager.setLanguage(next)
+        }
+    }
+
+    fun setLocationFilter(filter: LocationFilter) {
+        viewModelScope.launch {
+            sessionManager.setLocationFilter(filter)
         }
     }
 
@@ -232,6 +314,62 @@ class ApnaBharatViewModel @JvmOverloads constructor(
 
     fun inspectProfile(user: UserEntity?) {
         _inspectedProfileUser.value = user
+    }
+
+    fun inspectPoster(userId: Long, fallbackName: String, contextTag: String) {
+        _inspectedPosterTarget.value = InspectedPosterTarget(userId, fallbackName, contextTag)
+    }
+
+    fun clearInspectedPoster() {
+        _inspectedPosterTarget.value = null
+    }
+
+    fun toggleFollow(targetUserId: Long, targetName: String) {
+        val user = currentUser ?: return
+        if (user.id == targetUserId) return
+        viewModelScope.launch {
+            val nowFollowing = repository.toggleFollow(user.id, targetUserId)
+            _statusBanner.value = if (nowFollowing) {
+                if (language.value == AppLanguage.HINDI) "अब आप $targetName को फ़ॉलो कर रहे हैं" else "Following $targetName"
+            } else {
+                if (language.value == AppLanguage.HINDI) "$targetName को अनफ़ॉलो किया गया" else "Unfollowed $targetName"
+            }
+        }
+    }
+
+    fun sendFriendRequest(targetUserId: Long, targetName: String) {
+        val user = currentUser ?: return
+        if (user.id == targetUserId) return
+        viewModelScope.launch {
+            val result = repository.sendFriendRequest(user.id, targetUserId)
+            _statusBanner.value = when (result) {
+                "ACCEPTED" -> if (language.value == AppLanguage.HINDI) "$targetName अब आपके मित्र हैं" else "You and $targetName are now friends"
+                "SENT" -> if (language.value == AppLanguage.HINDI) "$targetName को मित्र अनुरोध भेजा गया" else "Friend request sent to $targetName"
+                else -> null
+            }
+        }
+    }
+
+    fun acceptFriendRequest(targetUserId: Long, targetName: String) {
+        val user = currentUser ?: return
+        viewModelScope.launch {
+            if (repository.acceptFriendRequest(user.id, targetUserId)) {
+                _statusBanner.value = if (language.value == AppLanguage.HINDI)
+                    "$targetName अब आपके मित्र हैं"
+                else "You and $targetName are now friends"
+            }
+        }
+    }
+
+    fun cancelOrUnfriend(targetUserId: Long, targetName: String) {
+        val user = currentUser ?: return
+        viewModelScope.launch {
+            if (repository.removeOrDeclineFriend(user.id, targetUserId)) {
+                _statusBanner.value = if (language.value == AppLanguage.HINDI)
+                    "$targetName के साथ मित्रता/अनुरोध हटाया गया"
+                else "Friend request/connection removed with $targetName"
+            }
+        }
     }
 
     fun openReelComments(reelId: Long?) {
@@ -316,10 +454,16 @@ class ApnaBharatViewModel @JvmOverloads constructor(
                     lat = coords.latitude,
                     lon = coords.longitude
                 )
-                sessionManager.setSelectedCity(coords.nearestCity.nameEn)
+                sessionManager.setLocationFilter(
+                    LocationFilter(
+                        state = coords.nearestCity.state,
+                        district = coords.nearestCity.districtEn,
+                        city = coords.nearestCity.nameEn
+                    )
+                )
                 _statusBanner.value = if (language.value == AppLanguage.HINDI)
-                    "लोकेशन अपडेट: ${coords.nearestCity.nameHi}"
-                else "Location updated: ${coords.nearestCity.nameEn}"
+                    "लोकेशन अपडेट: ${coords.nearestCity.nameHi} (${coords.nearestCity.districtHi}, ${coords.nearestCity.stateHi})"
+                else "Location updated: ${coords.nearestCity.nameEn} (${coords.nearestCity.districtEn}, ${coords.nearestCity.state})"
             } else {
                 _statusBanner.value = if (language.value == AppLanguage.HINDI)
                     "जीपीएस उपलब्ध नहीं, शहर के आधार पर दिखाया जा रहा है"
@@ -496,10 +640,12 @@ class ApnaBharatViewModel @JvmOverloads constructor(
         occupation: String,
         city: String,
         community: String,
-        about: String
+        about: String,
+        photoUris: List<String> = emptyList()
     ) {
         val user = currentUser ?: return
         val cityObj = IndianCities.findByName(city) ?: IndianCities.all.first()
+        val (primaryUri, galleryJoined) = com.example.data.local.MediaStorageHelper.encodePhotoGallery(photoUris)
         viewModelScope.launch {
             repository.addMatrimonyProfile(
                 MatrimonyProfileEntity(
@@ -515,10 +661,24 @@ class ApnaBharatViewModel @JvmOverloads constructor(
                     community = community.trim(),
                     aboutEn = about.trim(),
                     aboutHi = about.trim(),
+                    photoUri = primaryUri,
+                    galleryUris = galleryJoined,
                     isVerified = user.isVerified
                 )
             )
             _statusBanner.value = if (language.value == AppLanguage.HINDI) "बायोडाटा जुड़ गया" else "Biodata added!"
+        }
+    }
+
+    fun updateMatrimonyPhotos(profile: MatrimonyProfileEntity, photoUris: List<String>) {
+        val user = currentUser ?: return
+        if (profile.userId != user.id && !user.isAdmin) return
+        val (primaryUri, galleryJoined) = com.example.data.local.MediaStorageHelper.encodePhotoGallery(photoUris)
+        viewModelScope.launch {
+            repository.updateMatrimonyPhotos(profile.id, primaryUri, galleryJoined)
+            _statusBanner.value = if (language.value == AppLanguage.HINDI)
+                "शादी प्रोफ़ाइल की फोटो अपडेट हो गईं"
+            else "Matrimony photos updated!"
         }
     }
 

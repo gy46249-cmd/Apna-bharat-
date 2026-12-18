@@ -22,9 +22,13 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.AppLanguage
 import com.example.data.local.PropertyEntity
 import com.example.data.local.UserEntity
-import com.example.ui.components.CityDropdownField
+import com.example.data.location.IndianCities
+import com.example.data.location.LocationFilter
+import com.example.ui.components.ContactPosterButton
 import com.example.ui.components.EmptyModuleState
+import com.example.ui.components.PosterInfoBar
 import com.example.ui.components.SectionHeaderRow
+import com.example.ui.components.StateDistrictCityField
 import com.example.ui.components.StatusPill
 import com.example.ui.i18n.LocalStrings
 
@@ -32,24 +36,26 @@ import com.example.ui.i18n.LocalStrings
 fun PropertyScreen(
     currentUser: UserEntity,
     language: AppLanguage,
-    selectedCity: String,
+    locationFilter: LocationFilter,
     searchQuery: String,
     properties: List<PropertyEntity>,
+    usersById: Map<Long, UserEntity>,
     onCreateProperty: (String, String, String, String, Int, Int, String, String) -> Unit,
+    onInspectPoster: (Long, String, String) -> Unit,
     onMessageOwner: (Long, String, String) -> Unit
 ) {
     val strings = LocalStrings.current
     var filterType by remember { mutableStateOf("ALL") }
     var showCreate by remember { mutableStateOf(false) }
 
-    val filtered = remember(properties, selectedCity, searchQuery, filterType) {
+    val filtered = remember(properties, locationFilter, searchQuery, filterType) {
         properties.filter { prop ->
-            val cityOk = selectedCity == "All India" || prop.city.equals(selectedCity, ignoreCase = true)
+            val locOk = IndianCities.matchesLocation(prop.city, prop.state, locationFilter)
             val typeOk = filterType == "ALL" || prop.listingType == filterType
             val qOk = searchQuery.isBlank() ||
                 prop.title.contains(searchQuery, ignoreCase = true) ||
                 prop.city.contains(searchQuery, ignoreCase = true)
-            cityOk && typeOk && qOk
+            locOk && typeOk && qOk
         }
     }
 
@@ -144,20 +150,40 @@ fun PropertyScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        val posterUser = usersById[prop.ownerId]
+                        val isOwnPost = prop.ownerId == currentUser.id
+                        val contextTag = "Property: ${prop.title}"
+                        PosterInfoBar(
+                            posterName = prop.ownerName,
+                            posterUser = posterUser,
+                            isOwnPost = isOwnPost,
+                            locationText = IndianCities.formatCityWithDistrictAndState(prop.city, prop.state, language),
+                            language = language,
+                            onClick = { onInspectPoster(prop.ownerId, prop.ownerName, contextTag) }
+                        )
+                        Text(
+                            text = prop.priceLabel,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = prop.priceLabel,
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.primary
+                            ContactPosterButton(
+                                isOwnPost = isOwnPost,
+                                language = language,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onInspectPoster(prop.ownerId, prop.ownerName, contextTag) }
                             )
-                            if (prop.ownerId != currentUser.id) {
-                                Button(
-                                    onClick = { onMessageOwner(prop.ownerId, prop.ownerName, "Property: ${prop.title}") },
-                                    modifier = Modifier.testTag("property_chat_${prop.id}")
+                            if (!isOwnPost) {
+                                FilledTonalButton(
+                                    onClick = { onMessageOwner(prop.ownerId, prop.ownerName, contextTag) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("property_chat_${prop.id}")
                                 ) {
                                     Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
@@ -174,6 +200,7 @@ fun PropertyScreen(
     if (showCreate) {
         CreatePropertyDialog(
             defaultCity = currentUser.city,
+            language = language,
             onDismiss = { showCreate = false },
             onSubmit = { title, listingType, propType, price, bhk, sqft, city, desc ->
                 onCreateProperty(title, listingType, propType, price, bhk, sqft, city, desc)
@@ -186,6 +213,7 @@ fun PropertyScreen(
 @Composable
 private fun CreatePropertyDialog(
     defaultCity: String,
+    language: AppLanguage,
     onDismiss: () -> Unit,
     onSubmit: (String, String, String, String, Int, Int, String, String) -> Unit
 ) {
@@ -251,7 +279,7 @@ private fun CreatePropertyDialog(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                CityDropdownField(selectedCity = city, onCitySelected = { city = it }, label = strings.cityLabel)
+                StateDistrictCityField(selectedCity = city, onCitySelected = { city = it }, label = strings.cityLabel, language = language)
                 OutlinedTextField(
                     value = desc,
                     onValueChange = { desc = it },

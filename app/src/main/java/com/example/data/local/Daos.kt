@@ -135,6 +135,9 @@ interface MatrimonyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertProfile(profile: MatrimonyProfileEntity): Long
 
+    @Query("UPDATE matrimony_profiles SET photoUri = :photoUri, galleryUris = :galleryUris WHERE id = :profileId")
+    suspend fun updateProfilePhotos(profileId: Long, photoUri: String?, galleryUris: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertInterest(interest: MatrimonyInterestEntity): Long
 }
@@ -222,4 +225,44 @@ interface ChatDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: ChatMessageEntity): Long
+}
+
+@Dao
+interface FollowDao {
+    @Query("SELECT * FROM user_follows ORDER BY createdAt DESC")
+    fun observeAllFollows(): Flow<List<UserFollowEntity>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM user_follows WHERE followerId = :followerId AND followingId = :followingId)")
+    suspend fun isFollowing(followerId: Long, followingId: Long): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertFollow(follow: UserFollowEntity): Long
+
+    @Query("DELETE FROM user_follows WHERE followerId = :followerId AND followingId = :followingId")
+    suspend fun deleteFollow(followerId: Long, followingId: Long)
+}
+
+@Dao
+interface FriendDao {
+    @Query("SELECT * FROM friend_requests ORDER BY createdAt DESC")
+    fun observeAllFriendRelations(): Flow<List<FriendRequestEntity>>
+
+    @Query(
+        """
+        SELECT * FROM friend_requests 
+        WHERE (senderId = :userA AND receiverId = :userB) 
+           OR (senderId = :userB AND receiverId = :userA)
+        LIMIT 1
+        """
+    )
+    suspend fun findRelationBetween(userA: Long, userB: Long): FriendRequestEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRelation(request: FriendRequestEntity): Long
+
+    @Query("UPDATE friend_requests SET status = :status WHERE id = :id")
+    suspend fun updateStatus(id: Long, status: String)
+
+    @Query("DELETE FROM friend_requests WHERE id = :id")
+    suspend fun deleteRelationById(id: Long)
 }

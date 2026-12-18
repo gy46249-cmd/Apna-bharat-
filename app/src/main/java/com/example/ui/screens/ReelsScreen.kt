@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import android.net.Uri
 import android.widget.MediaController
 import android.widget.VideoView
@@ -7,8 +8,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,7 +30,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.local.AppLanguage
@@ -46,13 +52,19 @@ fun ReelsScreen(
     reels: List<ReelEntity>,
     activeReelComments: List<ReelCommentEntity>,
     activeReelIdForComments: Long?,
+    usersById: Map<Long, UserEntity>,
+    followingUserIds: Set<Long>,
+    followerCounts: Map<Long, Int>,
     onToggleLike: (Long) -> Unit,
     onOpenComments: (Long?) -> Unit,
     onAddComment: (Long, String) -> Unit,
     onUploadReel: (String, String, String?) -> Unit,
+    onToggleFollow: (Long, String) -> Unit,
+    onInspectPoster: (Long, String, String) -> Unit,
     onMessageCreator: (Long, String, String) -> Unit
 ) {
     val strings = LocalStrings.current
+    val context = LocalContext.current
     var showUploadDialog by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -72,15 +84,46 @@ fun ReelsScreen(
             ) { page ->
                 val reel = reels[page]
                 val isCurrentPage = pagerState.currentPage == page
+                val creatorUser = usersById[reel.creatorId]
+                val resolvedName = creatorUser?.fullName?.ifBlank { reel.creatorName } ?: reel.creatorName
+                val isOwnReel = reel.creatorId == currentUser.id
+                val isFollowing = reel.creatorId in followingUserIds
+                val creatorFollowers = followerCounts[reel.creatorId] ?: 0
+
                 ReelPageCard(
                     reel = reel,
+                    creatorUser = creatorUser,
+                    isOwnReel = isOwnReel,
+                    isFollowing = isFollowing,
+                    creatorFollowerCount = creatorFollowers,
                     language = language,
                     isPlaying = isCurrentPage,
                     onToggleLike = { onToggleLike(reel.id) },
                     onOpenComments = { onOpenComments(reel.id) },
+                    onToggleFollow = { onToggleFollow(reel.creatorId, resolvedName) },
+                    onShareReel = {
+                        val reelTitle = if (language == AppLanguage.HINDI) reel.titleHi else reel.titleEn
+                        val shareText = if (language == AppLanguage.HINDI) {
+                            "अपना भारत रील्स पर देखें: \"$reelTitle\" — $resolvedName (${reel.creatorCity}) #अपनाभारत"
+                        } else {
+                            "Watch on Apna Bharat Reels: \"$reelTitle\" by $resolvedName (${reel.creatorCity}) #ApnaBharat"
+                        }
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, reelTitle)
+                            putExtra(Intent.EXTRA_TEXT, shareText)
+                        }
+                        val chooser = Intent.createChooser(sendIntent, strings.shareAction)
+                        runCatching { context.startActivity(chooser) }
+                    },
+                    onInspectCreator = {
+                        onInspectPoster(reel.creatorId, resolvedName, "Reel: ${reel.titleEn}")
+                    },
                     onMessageCreator = {
-                        if (reel.creatorId != currentUser.id) {
-                            onMessageCreator(reel.creatorId, reel.creatorName, "Reel: ${reel.titleEn}")
+                        if (!isOwnReel) {
+                            onMessageCreator(reel.creatorId, resolvedName, "Reel: ${reel.titleEn}")
+                        } else {
+                            onInspectPoster(reel.creatorId, resolvedName, "Reel: ${reel.titleEn}")
                         }
                     }
                 )
@@ -182,12 +225,20 @@ fun ReelsScreen(
 @Composable
 private fun ReelPageCard(
     reel: ReelEntity,
+    creatorUser: UserEntity?,
+    isOwnReel: Boolean,
+    isFollowing: Boolean,
+    creatorFollowerCount: Int,
     language: AppLanguage,
     isPlaying: Boolean,
     onToggleLike: () -> Unit,
     onOpenComments: () -> Unit,
+    onToggleFollow: () -> Unit,
+    onShareReel: () -> Unit,
+    onInspectCreator: () -> Unit,
     onMessageCreator: () -> Unit
 ) {
+    val strings = LocalStrings.current
     val accent = Color(reel.accentHex)
     val infiniteTransition = rememberInfiniteTransition(label = "reel_motion")
     val pulse by infiniteTransition.animateFloat(
@@ -203,7 +254,7 @@ private fun ReelPageCard(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF10131C))
+            .background(Color(0xFF0E111A))
     ) {
         if (!reel.videoUri.isNullOrBlank()) {
             AndroidView(
@@ -225,7 +276,9 @@ private fun ReelPageCard(
                     if (isPlaying && !view.isPlaying) view.start()
                     else if (!isPlaying && view.isPlaying) view.pause()
                 },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .align(Alignment.Center)
             )
         } else {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -263,30 +316,126 @@ private fun ReelPageCard(
             }
         }
 
-        // Bottom Scrim + Metadata
+        // Bottom Scrim + Instagram/Facebook Style Creator Row, Follow, View Profile & Caption
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomStart)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, Color(0xD9000000))
+                        listOf(Color.Transparent, Color(0x99000000), Color(0xE6000000))
                     )
                 )
-                .padding(start = 16.dp, end = 80.dp, top = 40.dp, bottom = 24.dp)
+                .padding(start = 16.dp, end = 86.dp, top = 48.dp, bottom = 22.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Creator Avatar + Name + Verified + Follow/Unfollow Pill
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    UserAvatarBadge(name = reel.creatorName, isVerified = true, sizeDp = 40)
-                    Column {
-                        Text(reel.creatorName, style = MaterialTheme.typography.titleSmall, color = Color.White)
-                        Text(reel.creatorCity, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .heightIn(min = 48.dp)
+                            .clickable { onInspectCreator() }
+                    ) {
+                        UserAvatarBadge(
+                            name = reel.creatorName,
+                            isVerified = creatorUser?.isVerified == true,
+                            isAdmin = creatorUser?.isAdmin == true,
+                            sizeDp = 42
+                        )
+                        Column {
+                            Text(
+                                text = reel.creatorName,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${reel.creatorCity} • $creatorFollowerCount ${strings.followersLabel}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-                    StatusPill(text = reel.category)
+
+                    if (!isOwnReel) {
+                        Surface(
+                            onClick = onToggleFollow,
+                            shape = RoundedCornerShape(50),
+                            color = if (isFollowing) Color.White.copy(alpha = 0.18f) else MaterialTheme.colorScheme.primary,
+                            border = if (isFollowing) BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)) else null,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("reel_follow_${reel.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isFollowing) Icons.Filled.Check else Icons.Filled.PersonAdd,
+                                    contentDescription = if (isFollowing) strings.unfollowAction else strings.followAction,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (isFollowing) strings.followingAction else strings.followAction,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
+
+                // Category + View Profile pill row
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StatusPill(text = reel.category)
+                    Surface(
+                        onClick = onInspectCreator,
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("reel_view_profile_${reel.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.AccountCircle,
+                                contentDescription = strings.viewProfileLabel,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.viewProfileLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+
                 Text(
                     text = if (language == AppLanguage.HINDI) reel.titleHi else reel.titleEn,
                     style = MaterialTheme.typography.titleMedium,
@@ -295,58 +444,98 @@ private fun ReelPageCard(
                 Text(
                     text = if (language == AppLanguage.HINDI) "अगली रील के लिए ऊपर स्वाइप करें ↑" else "Swipe up for next Bharat Reel ↑",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.7f)
+                    color = Color.White.copy(alpha = 0.72f)
                 )
             }
         }
 
-        // Right Action Column (48.dp+ touch targets)
+        // Right Vertical Social Action Column (Instagram/Facebook Reels Style, 48.dp+ touch targets)
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 28.dp),
+                .padding(end = 10.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = onToggleLike,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.4f))
-                        .testTag("reel_like_${reel.id}")
-                ) {
-                    Icon(
-                        imageVector = if (reel.isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = "Like reel",
-                        tint = if (reel.isLiked) Color(0xFFFF4D6D) else Color.White
-                    )
-                }
-                Text("${reel.likesCount}", style = MaterialTheme.typography.labelSmall, color = Color.White)
-            }
+            ReelActionCircle(
+                icon = if (reel.isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                iconTint = if (reel.isLiked) Color(0xFFFF4D6D) else Color.White,
+                label = "${reel.likesCount}",
+                contentDescription = "Like reel",
+                modifier = Modifier.testTag("reel_like_${reel.id}"),
+                onClick = onToggleLike
+            )
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = onOpenComments,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.4f))
-                        .testTag("reel_comment_${reel.id}")
-                ) {
-                    Icon(Icons.Filled.ChatBubbleOutline, contentDescription = "Comments", tint = Color.White)
-                }
-                Text("${reel.commentsCount}", style = MaterialTheme.typography.labelSmall, color = Color.White)
-            }
+            ReelActionCircle(
+                icon = Icons.Filled.ChatBubbleOutline,
+                iconTint = Color.White,
+                label = "${reel.commentsCount}",
+                contentDescription = "Comments",
+                modifier = Modifier.testTag("reel_comment_${reel.id}"),
+                onClick = onOpenComments
+            )
 
-            IconButton(
-                onClick = onMessageCreator,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.4f))
-            ) {
-                Icon(Icons.Filled.MailOutline, contentDescription = "Message creator", tint = Color.White)
-            }
+            ReelActionCircle(
+                icon = Icons.Filled.Share,
+                iconTint = Color.White,
+                label = strings.shareAction,
+                contentDescription = strings.shareAction,
+                modifier = Modifier.testTag("reel_share_${reel.id}"),
+                onClick = onShareReel
+            )
+
+            ReelActionCircle(
+                icon = Icons.Filled.Person,
+                iconTint = Color.White,
+                label = strings.navProfile,
+                contentDescription = strings.viewProfileLabel,
+                modifier = Modifier.testTag("reel_profile_${reel.id}"),
+                onClick = onInspectCreator
+            )
+
+            ReelActionCircle(
+                icon = if (isOwnReel) Icons.Filled.ContactPhone else Icons.Filled.MailOutline,
+                iconTint = Color.White,
+                label = strings.contactAction,
+                contentDescription = strings.contactAction,
+                modifier = Modifier.testTag("reel_contact_${reel.id}"),
+                onClick = onMessageCreator
+            )
         }
+    }
+}
+
+@Composable
+private fun ReelActionCircle(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: Color,
+    label: String,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        IconButton(
+            onClick = onClick,
+            modifier = modifier
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.45f))
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconTint
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            maxLines = 1
+        )
     }
 }
 

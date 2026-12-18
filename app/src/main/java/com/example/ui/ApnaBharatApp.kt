@@ -23,7 +23,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.local.UserEntity
 import com.example.ui.components.BilingualToggleChip
-import com.example.ui.components.CitySelectorChip
+import com.example.ui.components.LocationSelectorChip
+import com.example.ui.components.PosterContactDialog
 import com.example.ui.i18n.LocalStrings
 import com.example.ui.i18n.stringsFor
 import com.example.ui.screens.*
@@ -108,13 +109,20 @@ private fun AuthenticatedShell(
     val currentRoute = backStackEntry?.destination?.route ?: ApnaRoutes.HOME
 
     val language by viewModel.language.collectAsStateWithLifecycle()
-    val selectedCity by viewModel.selectedCity.collectAsStateWithLifecycle()
+    val locationFilter by viewModel.locationFilter.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val activeBazaarSection by viewModel.activeBazaarSection.collectAsStateWithLifecycle()
     val darkTheme by viewModel.darkTheme.collectAsStateWithLifecycle()
     val hasExistingAdmin by viewModel.hasExistingAdmin.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
     val inspectedUser by viewModel.inspectedProfileUser.collectAsStateWithLifecycle()
+    val inspectedPoster by viewModel.inspectedPosterTarget.collectAsStateWithLifecycle()
+    val usersById by viewModel.usersById.collectAsStateWithLifecycle()
+    val followingUserIds by viewModel.followingUserIds.collectAsStateWithLifecycle()
+    val followerCounts by viewModel.followerCounts.collectAsStateWithLifecycle()
+    val followingCounts by viewModel.followingCounts.collectAsStateWithLifecycle()
+    val friendStatusByUserId by viewModel.friendStatusByUserId.collectAsStateWithLifecycle()
+    val friendCounts by viewModel.friendCounts.collectAsStateWithLifecycle()
     val gpsCoords by viewModel.deviceGpsCoords.collectAsStateWithLifecycle()
 
     val marketplaceItems by viewModel.marketplaceItems.collectAsStateWithLifecycle()
@@ -211,10 +219,10 @@ private fun AuthenticatedShell(
                                 )
                             },
                             actions = {
-                                CitySelectorChip(
-                                    selectedCity = selectedCity,
+                                LocationSelectorChip(
+                                    locationFilter = locationFilter,
                                     language = language,
-                                    onCitySelected = { viewModel.setSelectedCity(it) }
+                                    onFilterSelected = { viewModel.setLocationFilter(it) }
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 BilingualToggleChip(
@@ -264,11 +272,12 @@ private fun AuthenticatedShell(
                             HomeScreen(
                                 currentUser = currentUser,
                                 language = language,
-                                selectedCity = selectedCity,
+                                locationFilter = locationFilter,
                                 searchQuery = searchQuery,
                                 marketplaceItems = marketplaceItems,
                                 newsArticles = news,
                                 nearbyPeople = nearbyPeople,
+                                usersById = usersById,
                                 onSearchChange = { viewModel.setSearchQuery(it) },
                                 onOpenBazaarSection = { section ->
                                     viewModel.selectBazaarSection(section)
@@ -278,6 +287,7 @@ private fun AuthenticatedShell(
                                 onOpenChatTab = { navigateTab(ApnaRoutes.CHAT) },
                                 onOpenProfileTab = { navigateTab(ApnaRoutes.PROFILE) },
                                 onOpenAdmin = { navController.navigate(ApnaRoutes.ADMIN) },
+                                onInspectPoster = viewModel::inspectPoster,
                                 onMessageSeller = { id, name, tag -> openChat(id, name, tag) }
                             )
                         }
@@ -316,42 +326,51 @@ private fun AuthenticatedShell(
                                         BazaarSection.MARKETPLACE -> MarketplaceScreen(
                                             currentUser = currentUser,
                                             language = language,
-                                            selectedCity = selectedCity,
+                                            locationFilter = locationFilter,
                                             searchQuery = searchQuery,
                                             items = marketplaceItems,
+                                            usersById = usersById,
                                             onCreateItem = viewModel::createMarketplaceItem,
                                             onMarkSold = viewModel::markMarketplaceSold,
+                                            onInspectPoster = viewModel::inspectPoster,
                                             onMessageSeller = { id, name, tag -> openChat(id, name, tag) }
                                         )
 
                                         BazaarSection.PROPERTY -> PropertyScreen(
                                             currentUser = currentUser,
                                             language = language,
-                                            selectedCity = selectedCity,
+                                            locationFilter = locationFilter,
                                             searchQuery = searchQuery,
                                             properties = properties,
+                                            usersById = usersById,
                                             onCreateProperty = viewModel::createProperty,
+                                            onInspectPoster = viewModel::inspectPoster,
                                             onMessageOwner = { id, name, tag -> openChat(id, name, tag) }
                                         )
 
                                         BazaarSection.JOBS -> JobsScreen(
                                             currentUser = currentUser,
                                             language = language,
-                                            selectedCity = selectedCity,
+                                            locationFilter = locationFilter,
                                             searchQuery = searchQuery,
                                             jobs = jobs,
                                             myApplications = myApplications,
+                                            usersById = usersById,
                                             onCreateJob = viewModel::createJobOrService,
                                             onApplyJob = viewModel::applyForJob,
+                                            onInspectPoster = viewModel::inspectPoster,
                                             onMessagePoster = { id, name, tag -> openChat(id, name, tag) }
                                         )
 
                                         BazaarSection.FARMER -> FarmerScreen(
                                             currentUser = currentUser,
                                             language = language,
+                                            locationFilter = locationFilter,
                                             mandiRates = mandiRates,
                                             services = farmerServices,
+                                            usersById = usersById,
                                             onCreateService = viewModel::createFarmerService,
+                                            onInspectPoster = viewModel::inspectPoster,
                                             onMessageSeller = { id, name, tag -> openChat(id, name, tag) }
                                         )
 
@@ -359,19 +378,24 @@ private fun AuthenticatedShell(
                                             language = language,
                                             searchQuery = searchQuery,
                                             articles = news,
+                                            usersById = usersById,
                                             onLikeNews = viewModel::likeNews,
                                             onToggleBookmark = viewModel::toggleNewsBookmark,
+                                            onInspectPoster = viewModel::inspectPoster,
                                             onPublishNews = viewModel::publishNews
                                         )
 
                                         BazaarSection.MATRIMONY -> MatrimonyScreen(
                                             currentUser = currentUser,
                                             language = language,
-                                            selectedCity = selectedCity,
+                                            locationFilter = locationFilter,
                                             profiles = matrimonyProfiles,
                                             sentInterests = sentInterests,
+                                            usersById = usersById,
                                             onSendInterest = viewModel::sendMatrimonyInterest,
                                             onCreateProfile = viewModel::createMatrimonyProfile,
+                                            onUpdateProfilePhotos = viewModel::updateMatrimonyPhotos,
+                                            onInspectPoster = viewModel::inspectPoster,
                                             onMessageFamily = { id, name, tag -> openChat(id, name, tag) }
                                         )
 
@@ -379,7 +403,12 @@ private fun AuthenticatedShell(
                                             language = language,
                                             nearbyPeople = nearbyPeople,
                                             hasGpsCoords = gpsCoords != null,
+                                            friendStatusByUserId = friendStatusByUserId,
+                                            friendCounts = friendCounts,
                                             onRefreshLocation = { viewModel.refreshDeviceLocation() },
+                                            onSendFriendRequest = viewModel::sendFriendRequest,
+                                            onAcceptFriendRequest = viewModel::acceptFriendRequest,
+                                            onCancelOrUnfriend = viewModel::cancelOrUnfriend,
                                             onInspectUser = { viewModel.inspectProfile(it) },
                                             onMessagePerson = { id, name, tag -> openChat(id, name, tag) }
                                         )
@@ -401,10 +430,15 @@ private fun AuthenticatedShell(
                                 reels = reels,
                                 activeReelComments = activeReelComments,
                                 activeReelIdForComments = activeReelIdForComments,
+                                usersById = usersById,
+                                followingUserIds = followingUserIds,
+                                followerCounts = followerCounts,
                                 onToggleLike = viewModel::toggleReelLike,
                                 onOpenComments = viewModel::openReelComments,
                                 onAddComment = viewModel::addReelComment,
                                 onUploadReel = viewModel::uploadReel,
+                                onToggleFollow = viewModel::toggleFollow,
+                                onInspectPoster = viewModel::inspectPoster,
                                 onMessageCreator = { id, name, tag -> openChat(id, name, tag) }
                             )
                         }
@@ -427,6 +461,9 @@ private fun AuthenticatedShell(
                                 language = language,
                                 darkTheme = darkTheme,
                                 hasExistingAdmin = hasExistingAdmin,
+                                friendCount = friendCounts[currentUser.id] ?: 0,
+                                followerCount = followerCounts[currentUser.id] ?: 0,
+                                followingCount = followingCounts[currentUser.id] ?: 0,
                                 onTogglePrivacy = viewModel::togglePrivacy,
                                 onUpdateProfile = viewModel::updateProfile,
                                 onToggleLanguage = viewModel::toggleLanguage,
@@ -464,12 +501,51 @@ private fun AuthenticatedShell(
     }
 
     inspectedUser?.let { target ->
-        InspectedProfileDialog(
-            user = target,
+        PosterContactDialog(
+            posterUser = target,
+            fallbackName = target.fullName,
+            contextTag = "Profile (${target.city})",
+            currentUserId = currentUser.id,
+            isFollowing = target.id in followingUserIds,
+            followerCount = followerCounts[target.id] ?: 0,
+            followingCount = followingCounts[target.id] ?: 0,
+            friendCount = friendCounts[target.id] ?: 0,
+            friendStatus = friendStatusByUserId[target.id] ?: com.example.data.repository.FriendRelationStatus.NONE,
+            language = language,
+            onToggleFollow = { viewModel.toggleFollow(target.id, target.fullName) },
+            onSendFriendRequest = { viewModel.sendFriendRequest(target.id, target.fullName) },
+            onAcceptFriendRequest = { viewModel.acceptFriendRequest(target.id, target.fullName) },
+            onCancelOrUnfriend = { viewModel.cancelOrUnfriend(target.id, target.fullName) },
             onDismiss = { viewModel.inspectProfile(null) },
             onStartChat = {
                 viewModel.inspectProfile(null)
                 openChat(target.id, target.fullName, "Profile (${target.city})")
+            }
+        )
+    }
+
+    inspectedPoster?.let { target ->
+        val resolvedUser = usersById[target.userId]
+        val displayName = resolvedUser?.fullName ?: target.fallbackName
+        PosterContactDialog(
+            posterUser = resolvedUser,
+            fallbackName = target.fallbackName,
+            contextTag = target.contextTag,
+            currentUserId = currentUser.id,
+            isFollowing = target.userId in followingUserIds,
+            followerCount = followerCounts[target.userId] ?: 0,
+            followingCount = followingCounts[target.userId] ?: 0,
+            friendCount = friendCounts[target.userId] ?: 0,
+            friendStatus = friendStatusByUserId[target.userId] ?: com.example.data.repository.FriendRelationStatus.NONE,
+            language = language,
+            onToggleFollow = { viewModel.toggleFollow(target.userId, displayName) },
+            onSendFriendRequest = { viewModel.sendFriendRequest(target.userId, displayName) },
+            onAcceptFriendRequest = { viewModel.acceptFriendRequest(target.userId, displayName) },
+            onCancelOrUnfriend = { viewModel.cancelOrUnfriend(target.userId, displayName) },
+            onDismiss = { viewModel.clearInspectedPoster() },
+            onStartChat = {
+                viewModel.clearInspectedPoster()
+                openChat(target.userId, displayName, target.contextTag)
             }
         )
     }
