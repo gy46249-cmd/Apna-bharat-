@@ -25,7 +25,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import com.example.data.local.AppLanguage
+import com.example.data.local.MediaStorageHelper
+import com.example.data.local.SocialPostEntity
 import com.example.data.local.UserEntity
 import com.example.data.location.IndianCities
 import com.example.data.repository.FriendRelationStatus
@@ -63,7 +68,8 @@ fun PosterInfoBar(
                 name = resolvedName,
                 isVerified = posterUser?.isVerified == true,
                 isAdmin = posterUser?.isAdmin == true,
-                sizeDp = 36
+                sizeDp = 36,
+                photoUri = posterUser?.profilePhotoUri
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -136,6 +142,7 @@ fun PosterContactDialog(
     followingCount: Int = 0,
     friendCount: Int = 0,
     friendStatus: FriendRelationStatus = FriendRelationStatus.NONE,
+    userPosts: List<SocialPostEntity> = emptyList(),
     language: AppLanguage,
     onToggleFollow: (() -> Unit)? = null,
     onSendFriendRequest: (() -> Unit)? = null,
@@ -194,11 +201,7 @@ fun PosterContactDialog(
                             } else {
                                 "Check out $name$cityPart on Apna Bharat! $contextTag #ApnaBharat"
                             }
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, shareText)
-                            }
-                            runCatching { context.startActivity(Intent.createChooser(intent, strings.shareAction)) }
+                            shareViaAndroidSheet(context, strings.shareAction, shareText)
                         },
                         modifier = Modifier.testTag("poster_share_button")
                     ) {
@@ -218,7 +221,8 @@ fun PosterContactDialog(
                         name = name,
                         isVerified = posterUser?.isVerified == true,
                         isAdmin = posterUser?.isAdmin == true,
-                        sizeDp = 54
+                        sizeDp = 56,
+                        photoUri = posterUser?.profilePhotoUri
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
@@ -256,6 +260,10 @@ fun PosterContactDialog(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${userPosts.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(strings.postsLabel, style = MaterialTheme.typography.labelSmall)
+                        }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("$friendCount", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Text(strings.friendsLabel, style = MaterialTheme.typography.labelSmall)
@@ -384,6 +392,53 @@ fun PosterContactDialog(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+
+                // User's Posts Showcase (respects Private Profile settings!)
+                if (userPosts.isNotEmpty() && (!isPrivate || isOwnPost || friendStatus == FriendRelationStatus.FRIENDS)) {
+                    Text(
+                        text = "${strings.postsLabel} (${userPosts.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    userPosts.take(3).forEach { post ->
+                        val photos = MediaStorageHelper.parsePhotoGallery(post.photoUri, post.galleryUris)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (photos.isNotEmpty()) {
+                                    AsyncImage(
+                                        model = Uri.parse(photos.first()),
+                                        contentDescription = post.caption,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(120.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                    )
+                                }
+                                if (post.caption.isNotBlank()) {
+                                    Text(
+                                        text = post.caption,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = "❤ ${post.likesCount} • 💬 ${post.commentsCount}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
 

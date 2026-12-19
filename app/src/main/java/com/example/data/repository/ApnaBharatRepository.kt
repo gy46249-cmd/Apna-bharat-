@@ -32,6 +32,8 @@ class ApnaBharatRepository(private val db: ApnaBharatDatabase) {
     private val chatDao = db.chatDao()
     private val followDao = db.followDao()
     private val friendDao = db.friendDao()
+    private val notificationDao = db.notificationDao()
+    private val socialPostDao = db.socialPostDao()
 
     // --- Seeding Pan-India Sample Community Data (no hardcoded admin credentials) ---
     suspend fun ensureSeedData() {
@@ -538,6 +540,30 @@ class ApnaBharatRepository(private val db: ApnaBharatDatabase) {
                 description = "Get NPK soil health report and PM-KUSUM solar pump subsidy guidance."
             )
         )
+
+        // Community Social Posts
+        socialPostDao.insertPost(
+            SocialPostEntity(
+                authorId = aaravId,
+                authorName = "Aarav Sharma",
+                authorCity = "Jaipur",
+                authorState = "Rajasthan",
+                caption = "Namaste Bharat! Finished a fresh batch of natural indigo block-printed cotton stoles in Jaipur today. Happy to connect with textile lovers and boutique owners across India!",
+                likesCount = 14,
+                commentsCount = 1
+            )
+        )
+        socialPostDao.insertPost(
+            SocialPostEntity(
+                authorId = rajeshId,
+                authorName = "Rajesh Patel",
+                authorCity = "Indore",
+                authorState = "Madhya Pradesh",
+                caption = "Morning field inspection in Malwa! Organic wheat crop looking healthy with zero chemical spray this season. Farmers can message me anytime for soil & agri-drone tips.",
+                likesCount = 21,
+                commentsCount = 0
+            )
+        )
     }
 
     // --- Authentication ---
@@ -657,6 +683,10 @@ class ApnaBharatRepository(private val db: ApnaBharatDatabase) {
 
     suspend fun updateUserLocation(userId: Long, city: String, state: String, lat: Double, lon: Double) {
         userDao.updateLocation(userId, city, state, lat, lon)
+    }
+
+    suspend fun updateProfilePhoto(userId: Long, photoUri: String?) {
+        userDao.updateProfilePhoto(userId, photoUri)
     }
 
     // --- Marketplace ---
@@ -793,6 +823,19 @@ class ApnaBharatRepository(private val db: ApnaBharatDatabase) {
             false
         } else {
             followDao.insertFollow(UserFollowEntity(followerId = followerId, followingId = targetUserId))
+            val actor = userDao.getUserById(followerId)
+            val actorName = actor?.fullName ?: "Member"
+            notificationDao.insertNotification(
+                NotificationEntity(
+                    userId = targetUserId,
+                    actorId = followerId,
+                    actorName = actorName,
+                    type = "NEW_FOLLOWER",
+                    referenceId = followerId,
+                    messageEn = "$actorName started following you",
+                    messageHi = "$actorName ने आपको फ़ॉलो करना शुरू किया"
+                )
+            )
             true
         }
     }
@@ -803,15 +846,39 @@ class ApnaBharatRepository(private val db: ApnaBharatDatabase) {
     suspend fun sendFriendRequest(senderId: Long, receiverId: Long): String {
         if (senderId == receiverId) return "NONE"
         val existing = friendDao.findRelationBetween(senderId, receiverId)
+        val sender = userDao.getUserById(senderId)
+        val senderName = sender?.fullName ?: "Member"
         return when {
             existing == null -> {
                 friendDao.insertRelation(
                     FriendRequestEntity(senderId = senderId, receiverId = receiverId, status = "PENDING")
                 )
+                notificationDao.insertNotification(
+                    NotificationEntity(
+                        userId = receiverId,
+                        actorId = senderId,
+                        actorName = senderName,
+                        type = "FRIEND_REQUEST",
+                        referenceId = senderId,
+                        messageEn = "$senderName sent you a friend request",
+                        messageHi = "$senderName ने आपको मित्र अनुरोध भेजा है"
+                    )
+                )
                 "SENT"
             }
             existing.status == "PENDING" && existing.receiverId == senderId -> {
                 friendDao.updateStatus(existing.id, "ACCEPTED")
+                notificationDao.insertNotification(
+                    NotificationEntity(
+                        userId = receiverId,
+                        actorId = senderId,
+                        actorName = senderName,
+                        type = "FRIEND_ACCEPTED",
+                        referenceId = senderId,
+                        messageEn = "$senderName accepted your friend request",
+                        messageHi = "$senderName ने आपका मित्र अनुरोध स्वीकार कर लिया"
+                    )
+                )
                 "ACCEPTED"
             }
             else -> existing.status
@@ -822,6 +889,19 @@ class ApnaBharatRepository(private val db: ApnaBharatDatabase) {
         val existing = friendDao.findRelationBetween(currentUserId, senderUserId) ?: return false
         if (existing.status == "PENDING" && existing.receiverId == currentUserId) {
             friendDao.updateStatus(existing.id, "ACCEPTED")
+            val acceptor = userDao.getUserById(currentUserId)
+            val acceptorName = acceptor?.fullName ?: "Member"
+            notificationDao.insertNotification(
+                NotificationEntity(
+                    userId = senderUserId,
+                    actorId = currentUserId,
+                    actorName = acceptorName,
+                    type = "FRIEND_ACCEPTED",
+                    referenceId = currentUserId,
+                    messageEn = "$acceptorName accepted your friend request",
+                    messageHi = "$acceptorName ने आपका मित्र अनुरोध स्वीकार कर लिया"
+                )
+            )
             return true
         }
         return false
@@ -831,6 +911,110 @@ class ApnaBharatRepository(private val db: ApnaBharatDatabase) {
         val existing = friendDao.findRelationBetween(userId, otherUserId) ?: return false
         friendDao.deleteRelationById(existing.id)
         return true
+    }
+
+    // --- Notifications ---
+    fun observeNotifications(userId: Long): Flow<List<NotificationEntity>> =
+        notificationDao.observeNotificationsForUser(userId)
+
+    fun observeUnreadNotificationCount(userId: Long): Flow<Int> =
+        notificationDao.observeUnreadCount(userId)
+
+    suspend fun markNotificationRead(notificationId: Long) =
+        notificationDao.markAsRead(notificationId)
+
+    suspend fun markAllNotificationsRead(userId: Long) =
+        notificationDao.markAllAsRead(userId)
+
+    // --- Community Social Posts (Create, Edit, Delete, Like, Comment) ---
+    fun observeSocialPosts(): Flow<List<SocialPostEntity>> = socialPostDao.observeAllPosts()
+
+    fun observeUserLikedPostIds(userId: Long): Flow<Set<Long>> =
+        socialPostDao.observeLikesByUser(userId).map { list -> list.map { it.postId }.toSet() }
+
+    fun observePostComments(postId: Long): Flow<List<SocialPostCommentEntity>> =
+        socialPostDao.observeCommentsForPost(postId)
+
+    suspend fun createSocialPost(post: SocialPostEntity): Long = socialPostDao.insertPost(post)
+
+    suspend fun updateSocialPost(
+        postId: Long,
+        requesterId: Long,
+        caption: String,
+        photoUri: String?,
+        galleryUris: String
+    ): Boolean {
+        val existing = socialPostDao.getPostById(postId) ?: return false
+        if (existing.authorId != requesterId) return false
+        socialPostDao.updatePost(postId, caption.trim(), photoUri, galleryUris, System.currentTimeMillis())
+        return true
+    }
+
+    suspend fun deleteSocialPost(postId: Long, requesterId: Long): Boolean {
+        val existing = socialPostDao.getPostById(postId) ?: return false
+        val requester = userDao.getUserById(requesterId)
+        if (existing.authorId != requesterId && requester?.isAdmin != true) return false
+        socialPostDao.deleteLikesForPost(postId)
+        socialPostDao.deleteCommentsForPost(postId)
+        socialPostDao.deletePostById(postId)
+        return true
+    }
+
+    suspend fun toggleSocialPostLike(postId: Long, userId: Long): Boolean {
+        val post = socialPostDao.getPostById(postId) ?: return false
+        val alreadyLiked = socialPostDao.hasUserLiked(postId, userId)
+        return if (alreadyLiked) {
+            socialPostDao.deleteLike(postId, userId)
+            socialPostDao.syncLikesCount(postId)
+            false
+        } else {
+            socialPostDao.insertLike(SocialPostLikeEntity(postId = postId, userId = userId))
+            socialPostDao.syncLikesCount(postId)
+            if (post.authorId != userId) {
+                val actor = userDao.getUserById(userId)
+                val actorName = actor?.fullName ?: "Member"
+                notificationDao.insertNotification(
+                    NotificationEntity(
+                        userId = post.authorId,
+                        actorId = userId,
+                        actorName = actorName,
+                        type = "POST_LIKE",
+                        referenceId = postId,
+                        messageEn = "$actorName liked your post",
+                        messageHi = "$actorName ने आपकी पोस्ट को पसंद किया"
+                    )
+                )
+            }
+            true
+        }
+    }
+
+    suspend fun addSocialPostComment(postId: Long, authorId: Long, authorName: String, text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        val post = socialPostDao.getPostById(postId) ?: return
+        socialPostDao.insertComment(
+            SocialPostCommentEntity(
+                postId = postId,
+                authorId = authorId,
+                authorName = authorName,
+                text = clean
+            )
+        )
+        socialPostDao.syncCommentsCount(postId)
+        if (post.authorId != authorId) {
+            notificationDao.insertNotification(
+                NotificationEntity(
+                    userId = post.authorId,
+                    actorId = authorId,
+                    actorName = authorName,
+                    type = "POST_COMMENT",
+                    referenceId = postId,
+                    messageEn = "$authorName commented on your post: \"$clean\"",
+                    messageHi = "$authorName ने आपकी पोस्ट पर टिप्पणी की: \"$clean\""
+                )
+            )
+        }
     }
 
     // --- Admin Actions (enforces caller isAdmin) ---

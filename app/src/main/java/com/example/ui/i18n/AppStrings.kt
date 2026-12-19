@@ -101,7 +101,19 @@ data class AppStrings(
     val friendRequestsLabel: String,
     val unfriendAction: String,
     val discoverFriendsLabel: String,
-    val requestSentLabel: String
+    val requestSentLabel: String,
+    val notificationsTitle: String,
+    val markAllReadAction: String,
+    val noNotificationsLabel: String,
+    val communityPostsTitle: String,
+    val createPostAction: String,
+    val editPostAction: String,
+    val deletePostAction: String,
+    val postPlaceholderHint: String,
+    val likeAction: String,
+    val commentAction: String,
+    val changeProfilePhoto: String,
+    val postsLabel: String
 )
 
 val StringsEn = AppStrings(
@@ -202,7 +214,19 @@ val StringsEn = AppStrings(
     friendRequestsLabel = "Requests",
     unfriendAction = "Unfriend",
     discoverFriendsLabel = "All People",
-    requestSentLabel = "Request Sent"
+    requestSentLabel = "Request Sent",
+    notificationsTitle = "Notifications",
+    markAllReadAction = "Mark all read",
+    noNotificationsLabel = "No notifications yet",
+    communityPostsTitle = "Community Feed",
+    createPostAction = "Create Post",
+    editPostAction = "Edit Post",
+    deletePostAction = "Delete",
+    postPlaceholderHint = "Share a photo, update or question with Bharat...",
+    likeAction = "Like",
+    commentAction = "Comment",
+    changeProfilePhoto = "Change Photo",
+    postsLabel = "Posts"
 )
 
 val StringsHi = AppStrings(
@@ -303,7 +327,19 @@ val StringsHi = AppStrings(
     friendRequestsLabel = "मित्र अनुरोध",
     unfriendAction = "मित्र हटाएं",
     discoverFriendsLabel = "सभी लोग",
-    requestSentLabel = "रिक्वेस्ट भेजी गई"
+    requestSentLabel = "रिक्वेस्ट भेजी गई",
+    notificationsTitle = "सूचनाएं",
+    markAllReadAction = "सभी पढ़ा चिह्नित करें",
+    noNotificationsLabel = "अभी कोई सूचना नहीं है",
+    communityPostsTitle = "कम्युनिटी पोस्ट फ़ीड",
+    createPostAction = "पोस्ट लिखें",
+    editPostAction = "पोस्ट संपादित करें",
+    deletePostAction = "हटाएं",
+    postPlaceholderHint = "अपनी फोटो, विचार या अपडेट भारत के साथ साझा करें...",
+    likeAction = "पसंद",
+    commentAction = "टिप्पणी",
+    changeProfilePhoto = "प्रोफ़ाइल फोटो बदलें",
+    postsLabel = "पोस्ट"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =

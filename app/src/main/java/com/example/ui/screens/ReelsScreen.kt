@@ -347,7 +347,8 @@ private fun ReelPageCard(
                             name = reel.creatorName,
                             isVerified = creatorUser?.isVerified == true,
                             isAdmin = creatorUser?.isAdmin == true,
-                            sizeDp = 42
+                            sizeDp = 42,
+                            photoUri = creatorUser?.profilePhotoUri
                         )
                         Column {
                             Text(

@@ -96,7 +96,9 @@ fun NearbyScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("nearby_lazy_column"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -244,7 +246,13 @@ fun NearbyScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            UserAvatarBadge(name = user.fullName, isVerified = user.isVerified, isAdmin = user.isAdmin, sizeDp = 50)
+                            UserAvatarBadge(
+                                name = user.fullName,
+                                isVerified = user.isVerified,
+                                isAdmin = user.isAdmin,
+                                sizeDp = 50,
+                                photoUri = user.profilePhotoUri
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(user.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -365,6 +373,7 @@ fun NearbyScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
+                                    .testTag("nearby_view_profile_${user.id}")
                             ) {
                                 Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))

@@ -219,18 +219,31 @@ class ApnaBharatVerificationTest {
         assertFalse(repo.observeMarketplace().first().any { it.id == itemId })
     }
 
+    private fun ensureSignedOut() {
+        composeRule.waitForIdle()
+        if (composeRule.onAllNodesWithTag("nav_profile").fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithTag("nav_profile").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("profile_signout_button").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodesWithTag("auth_name_input").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
     @Test
     fun `ui register language toggle and full navigation across all tabs works without crash`() {
-        composeRule.waitForIdle()
+        ensureSignedOut()
 
         // Toggle language EN -> HI -> EN on Auth screen
-        composeRule.onNodeWithTag("language_toggle_button").performClick()
+        composeRule.onNodeWithTag("language_toggle_button", useUnmergedTree = true).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("अपना भारत").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("अपना भारत").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("language_toggle_button").performClick()
+        composeRule.onNodeWithTag("language_toggle_button", useUnmergedTree = true).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("Apna Bharat").fetchSemanticsNodes().isNotEmpty()
         }
@@ -309,5 +322,363 @@ class ApnaBharatVerificationTest {
         val lkoDistFilter = LocationFilter(state = "Uttar Pradesh", district = "Lucknow", city = IndianCities.ALL)
         assertTrue(IndianCities.matchesLocation("Gomti Nagar", "Uttar Pradesh", lkoDistFilter))
         assertFalse(IndianCities.matchesLocation("Varanasi", "Uttar Pradesh", lkoDistFilter))
+    }
+
+    @Test
+    fun `two account friend follow notifications posts photos chat and persistence across restart work end to end`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbFile = java.io.File(context.cacheDir, "persist_test_${System.currentTimeMillis()}.db")
+        dbFile.delete()
+
+        val db1 = Room.databaseBuilder(context, ApnaBharatDatabase::class.java, dbFile.absolutePath)
+            .addMigrations(
+                ApnaBharatDatabase.MIGRATION_1_2,
+                ApnaBharatDatabase.MIGRATION_2_3,
+                ApnaBharatDatabase.MIGRATION_3_4,
+                ApnaBharatDatabase.MIGRATION_4_5
+            )
+            .allowMainThreadQueries()
+            .build()
+        val repo1 = ApnaBharatRepository(db1)
+
+        // Register two accounts
+        val aarav = repo1.registerUser("Aarav Sharma", "9111111111", "Pass@123", "Jaipur", "Engineer", false, false).getOrThrow()
+        val meera = repo1.registerUser("Meera Nair", "9222222222", "Pass@123", "Kochi", "Designer", false, false).getOrThrow()
+
+        // 1. Profile photo upload + privacy toggle
+        val profilePhoto = "file://${context.filesDir.absolutePath}/profile_photos/aarav.jpg"
+        repo1.updateProfilePhoto(aarav.id, profilePhoto)
+        assertEquals(profilePhoto, repo1.observeCurrentUser(aarav.id).first()?.profilePhotoUri)
+
+        // 2. Friend System: Send -> Duplicate check -> Cancel -> Resend -> Accept -> Notification -> Unfriend
+        assertEquals("SENT", repo1.sendFriendRequest(aarav.id, meera.id))
+        assertEquals("PENDING", repo1.sendFriendRequest(aarav.id, meera.id)) // duplicate prevented
+        val meeraNotifsAfterReq = repo1.observeNotifications(meera.id).first()
+        assertEquals(1, meeraNotifsAfterReq.count { it.type == "FRIEND_REQUEST" && !it.isRead })
+        assertEquals(1, repo1.observeUnreadNotificationCount(meera.id).first())
+
+        // Cancel pending request
+        assertTrue(repo1.removeOrDeclineFriend(aarav.id, meera.id))
+        assertEquals(0, repo1.observeAllFriendRelations().first().size)
+
+        // Resend & Accept by Meera
+        assertEquals("SENT", repo1.sendFriendRequest(aarav.id, meera.id))
+        assertTrue(repo1.acceptFriendRequest(meera.id, aarav.id))
+        val relAfterAccept = repo1.observeAllFriendRelations().first().single()
+        assertEquals("ACCEPTED", relAfterAccept.status)
+        val aaravAcceptNotifs = repo1.observeNotifications(aarav.id).first()
+        assertTrue(aaravAcceptNotifs.any { it.type == "FRIEND_ACCEPTED" && it.actorId == meera.id })
+
+        // Unfriend and verify mutual simultaneous auto-accept
+        assertTrue(repo1.removeOrDeclineFriend(aarav.id, meera.id))
+        assertEquals("SENT", repo1.sendFriendRequest(aarav.id, meera.id))
+        assertEquals("ACCEPTED", repo1.sendFriendRequest(meera.id, aarav.id))
+
+        // 3. Follow System + duplicate prevention + unread NEW_FOLLOWER notification
+        assertTrue(repo1.toggleFollow(aarav.id, meera.id))
+        assertEquals(1, repo1.observeAllFollows().first().count { it.followingId == meera.id })
+        assertTrue(repo1.observeNotifications(meera.id).first().any { it.type == "NEW_FOLLOWER" && it.actorId == aarav.id })
+        // Toggle off -> unfollows cleanly
+        assertFalse(repo1.toggleFollow(aarav.id, meera.id))
+        assertEquals(0, repo1.observeAllFollows().first().count { it.followingId == meera.id })
+        // Re-follow so it persists across restart
+        assertTrue(repo1.toggleFollow(aarav.id, meera.id))
+
+        // 4. Mark notification read / mark all read
+        val targetNotifId = repo1.observeNotifications(meera.id).first().first().id
+        repo1.markNotificationRead(targetNotifId)
+        assertTrue(repo1.observeNotifications(meera.id).first().first { it.id == targetNotifId }.isRead)
+        repo1.markAllNotificationsRead(meera.id)
+        assertEquals(0, repo1.observeUnreadNotificationCount(meera.id).first())
+
+        // 5. Post System: Create with multiple photos, unauthorized edit blocked, owner edit, like/comment notifications, delete
+        val (primaryPhoto, joinedPhotos) = MediaStorageHelper.encodePhotoGallery(
+            listOf("file:///p1.jpg", "file:///p2.jpg", "file:///p3.jpg")
+        )
+        val postId = repo1.createSocialPost(
+            SocialPostEntity(
+                authorId = aarav.id,
+                authorName = aarav.fullName,
+                authorCity = aarav.city,
+                authorState = aarav.state,
+                caption = "Initial caption from Jaipur",
+                photoUri = primaryPhoto,
+                galleryUris = joinedPhotos
+            )
+        )
+        assertFalse(repo1.updateSocialPost(postId, meera.id, "Hacked", null, ""))
+        assertFalse(repo1.deleteSocialPost(postId, meera.id))
+        assertTrue(repo1.updateSocialPost(postId, aarav.id, "Updated caption from Jaipur", primaryPhoto, joinedPhotos))
+
+        // Meera likes & comments on Aarav's post
+        assertTrue(repo1.toggleSocialPostLike(postId, meera.id))
+        assertTrue(postId in repo1.observeUserLikedPostIds(meera.id).first())
+        repo1.addSocialPostComment(postId, meera.id, meera.fullName, "Amazing work!")
+        val updatedPost = repo1.observeSocialPosts().first().first { it.id == postId }
+        assertEquals(1, updatedPost.likesCount)
+        assertEquals(1, updatedPost.commentsCount)
+        assertEquals("Updated caption from Jaipur", updatedPost.caption)
+        assertEquals(1, repo1.observePostComments(postId).first().size)
+
+        // Check POST_LIKE and POST_COMMENT notifications generated for Aarav
+        val aaravPostNotifs = repo1.observeNotifications(aarav.id).first()
+        assertTrue(aaravPostNotifs.any { it.type == "POST_LIKE" })
+        assertTrue(aaravPostNotifs.any { it.type == "POST_COMMENT" })
+
+        // Create and delete a temporary post
+        val tempPostId = repo1.createSocialPost(
+            SocialPostEntity(
+                authorId = meera.id,
+                authorName = meera.fullName,
+                authorCity = meera.city,
+                authorState = meera.state,
+                caption = "Temp post"
+            )
+        )
+        assertTrue(repo1.deleteSocialPost(tempPostId, meera.id))
+        assertFalse(repo1.observeSocialPosts().first().any { it.id == tempPostId })
+
+        // 6. Two-account Chat with sender/receiver preserved
+        val convId = repo1.openOrCreateConversation(aarav, meera.id, meera.fullName, "Post", "Namaste Meera!")
+        repo1.sendMessage(convId, meera, "Namaste Aarav, kaise ho?")
+        val messagesBeforeRestart = repo1.observeMessages(convId).first()
+        assertEquals(2, messagesBeforeRestart.size)
+        assertEquals(aarav.id, messagesBeforeRestart[0].senderId)
+        assertEquals(meera.id, messagesBeforeRestart[1].senderId)
+
+        db1.close()
+
+        // 7. Reopen DB from disk (simulates app restart) and verify everything persisted
+        val db2 = Room.databaseBuilder(context, ApnaBharatDatabase::class.java, dbFile.absolutePath)
+            .addMigrations(
+                ApnaBharatDatabase.MIGRATION_1_2,
+                ApnaBharatDatabase.MIGRATION_2_3,
+                ApnaBharatDatabase.MIGRATION_3_4,
+                ApnaBharatDatabase.MIGRATION_4_5
+            )
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo2 = ApnaBharatRepository(db2)
+            assertEquals(profilePhoto, repo2.observeCurrentUser(aarav.id).first()?.profilePhotoUri)
+            assertEquals("ACCEPTED", repo2.observeAllFriendRelations().first().single().status)
+            assertEquals(1, repo2.observeAllFollows().first().count { it.followingId == meera.id })
+            val persistedPost = repo2.observeSocialPosts().first().first { it.id == postId }
+            assertEquals("Updated caption from Jaipur", persistedPost.caption)
+            assertEquals(3, MediaStorageHelper.parsePhotoGallery(persistedPost.photoUri, persistedPost.galleryUris).size)
+            assertEquals(1, repo2.observePostComments(postId).first().size)
+            val persistedChat = repo2.observeMessages(convId).first()
+            assertEquals(2, persistedChat.size)
+            assertEquals("Namaste Aarav, kaise ho?", persistedChat[1].text)
+        } finally {
+            db2.close()
+            dbFile.delete()
+        }
+    }
+
+    @Test
+    fun `room migrations 1 to 5 preserve existing user and marketplace rows`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbFile = java.io.File(context.cacheDir, "migration_test_${System.currentTimeMillis()}.db")
+        dbFile.delete()
+
+        // Seed a v1 SQLite database manually with pre-existing rows before migrations
+        val sqlite = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+        sqlite.execSQL(
+            """
+            CREATE TABLE users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                fullName TEXT NOT NULL,
+                phoneOrEmail TEXT NOT NULL,
+                passwordHash TEXT NOT NULL,
+                passwordSalt TEXT NOT NULL,
+                city TEXT NOT NULL,
+                state TEXT NOT NULL,
+                profession TEXT NOT NULL,
+                bio TEXT NOT NULL,
+                latitude REAL NOT NULL,
+                longitude REAL NOT NULL,
+                isPrivateProfile INTEGER NOT NULL,
+                isVerified INTEGER NOT NULL,
+                isAdmin INTEGER NOT NULL,
+                isSuspended INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        sqlite.execSQL(
+            """
+            CREATE TABLE matrimony_profiles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                userId INTEGER NOT NULL,
+                fullName TEXT NOT NULL,
+                gender TEXT NOT NULL,
+                age INTEGER NOT NULL,
+                height TEXT NOT NULL,
+                education TEXT NOT NULL,
+                profession TEXT NOT NULL,
+                city TEXT NOT NULL,
+                state TEXT NOT NULL,
+                motherTongue TEXT NOT NULL,
+                bio TEXT NOT NULL,
+                createdAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        sqlite.execSQL(
+            """
+            CREATE TABLE marketplace_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                sellerId INTEGER NOT NULL,
+                sellerName TEXT NOT NULL,
+                title TEXT NOT NULL,
+                titleHi TEXT NOT NULL,
+                description TEXT NOT NULL,
+                descriptionHi TEXT NOT NULL,
+                priceInr INTEGER NOT NULL,
+                category TEXT NOT NULL,
+                condition TEXT NOT NULL,
+                city TEXT NOT NULL,
+                state TEXT NOT NULL,
+                imageUri TEXT,
+                status TEXT NOT NULL,
+                createdAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        sqlite.execSQL(
+            "INSERT INTO users (id, fullName, phoneOrEmail, passwordHash, passwordSalt, city, state, profession, bio, latitude, longitude, isPrivateProfile, isVerified, isAdmin, isSuspended, createdAt) VALUES (10, 'Legacy User', '9000000001', 'h', 's', 'Bhopal', 'Madhya Pradesh', 'Trader', 'Hello', 23.25, 77.41, 0, 1, 0, 0, 1000)"
+        )
+        sqlite.execSQL(
+            "INSERT INTO marketplace_items (id, sellerId, sellerName, title, titleHi, description, descriptionHi, priceInr, category, condition, city, state, imageUri, status, createdAt) VALUES (20, 10, 'Legacy User', 'Old Radio', 'रेडियो', 'Working', 'चालू', 500, 'Electronics', 'Good', 'Bhopal', 'Madhya Pradesh', NULL, 'AVAILABLE', 1000)"
+        )
+        sqlite.version = 1
+        sqlite.close()
+
+        // Run all Room migrations from v1 -> v5 using SupportSQLiteDatabase wrapper
+        val migratedSqlite = android.database.sqlite.SQLiteDatabase.openDatabase(dbFile.absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE)
+        val supportDb = object : androidx.sqlite.db.SupportSQLiteDatabase {
+            override fun compileStatement(sql: String) = throw UnsupportedOperationException()
+            override fun beginTransaction() = migratedSqlite.beginTransaction()
+            override fun beginTransactionNonExclusive() = migratedSqlite.beginTransactionNonExclusive()
+            override fun beginTransactionWithListener(transactionListener: android.database.sqlite.SQLiteTransactionListener) = migratedSqlite.beginTransactionWithListener(transactionListener)
+            override fun beginTransactionWithListenerNonExclusive(transactionListener: android.database.sqlite.SQLiteTransactionListener) = migratedSqlite.beginTransactionWithListenerNonExclusive(transactionListener)
+            override fun endTransaction() = migratedSqlite.endTransaction()
+            override fun setTransactionSuccessful() = migratedSqlite.setTransactionSuccessful()
+            override fun inTransaction() = migratedSqlite.inTransaction()
+            override val isDbLockedByCurrentThread get() = migratedSqlite.isDbLockedByCurrentThread
+            override fun yieldIfContendedSafely() = migratedSqlite.yieldIfContendedSafely()
+            override fun yieldIfContendedSafely(sleepAfterYieldDelayMillis: Long) = migratedSqlite.yieldIfContendedSafely(sleepAfterYieldDelayMillis)
+            override var version: Int
+                get() = migratedSqlite.version
+                set(value) { migratedSqlite.version = value }
+            override val maximumSize get() = migratedSqlite.maximumSize
+            override fun setMaximumSize(numBytes: Long) = migratedSqlite.setMaximumSize(numBytes)
+            override var pageSize: Long
+                get() = migratedSqlite.pageSize
+                set(value) { migratedSqlite.pageSize = value }
+            override fun query(query: String) = migratedSqlite.rawQuery(query, null)
+            override fun query(query: String, bindArgs: Array<out Any?>) = migratedSqlite.rawQuery(query, Array(bindArgs.size) { bindArgs[it]?.toString() })
+            override fun query(query: androidx.sqlite.db.SupportSQLiteQuery) = throw UnsupportedOperationException()
+            override fun query(query: androidx.sqlite.db.SupportSQLiteQuery, cancellationSignal: android.os.CancellationSignal?) = throw UnsupportedOperationException()
+            override fun insert(table: String, conflictAlgorithm: Int, values: android.content.ContentValues) = migratedSqlite.insertWithOnConflict(table, null, values, conflictAlgorithm)
+            override fun delete(table: String, whereClause: String?, whereArgs: Array<out Any?>?) = 0
+            override fun update(table: String, conflictAlgorithm: Int, values: android.content.ContentValues, whereClause: String?, whereArgs: Array<out Any?>?) = 0
+            override fun execSQL(sql: String) = migratedSqlite.execSQL(sql)
+            override fun execSQL(sql: String, bindArgs: Array<out Any?>) = migratedSqlite.execSQL(sql, bindArgs)
+            override val isReadOnly get() = migratedSqlite.isReadOnly
+            override val isOpen get() = migratedSqlite.isOpen
+            override fun needUpgrade(newVersion: Int) = migratedSqlite.needUpgrade(newVersion)
+            override val path get() = migratedSqlite.path
+            override fun setLocale(locale: java.util.Locale) = migratedSqlite.setLocale(locale)
+            override fun setMaxSqlCacheSize(cacheSize: Int) = migratedSqlite.setMaxSqlCacheSize(cacheSize)
+            override fun setForeignKeyConstraintsEnabled(enabled: Boolean) = migratedSqlite.setForeignKeyConstraintsEnabled(enabled)
+            override fun enableWriteAheadLogging() = migratedSqlite.enableWriteAheadLogging()
+            override fun disableWriteAheadLogging() = migratedSqlite.disableWriteAheadLogging()
+            override val isWriteAheadLoggingEnabled get() = migratedSqlite.isWriteAheadLoggingEnabled
+            override val attachedDbs get() = migratedSqlite.attachedDbs
+            override val isDatabaseIntegrityOk get() = migratedSqlite.isDatabaseIntegrityOk
+            override fun close() = migratedSqlite.close()
+        }
+
+        try {
+            ApnaBharatDatabase.MIGRATION_1_2.migrate(supportDb)
+            ApnaBharatDatabase.MIGRATION_2_3.migrate(supportDb)
+            ApnaBharatDatabase.MIGRATION_3_4.migrate(supportDb)
+            ApnaBharatDatabase.MIGRATION_4_5.migrate(supportDb)
+
+            supportDb.query("SELECT fullName, profilePhotoUri FROM users WHERE id = 10").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Legacy User", c.getString(0))
+                assertNull(c.getString(1))
+            }
+            supportDb.query("SELECT title, galleryUris FROM marketplace_items WHERE id = 20").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Old Radio", c.getString(0))
+                assertEquals("", c.getString(1))
+            }
+            supportDb.query("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('user_follows','friend_requests','notifications','social_posts','social_post_likes','social_post_comments')").use { c ->
+                assertEquals(6, c.count)
+            }
+        } finally {
+            supportDb.close()
+            dbFile.delete()
+        }
+    }
+
+    @Test
+    fun `ui create post comment notifications dialog and nearby friend inspection work`() {
+        ensureSignedOut()
+        composeRule.onNodeWithTag("auth_name_input").performScrollTo().performTextInput("Social UI Tester")
+        composeRule.onNodeWithTag("auth_identifier_input").performScrollTo().performTextInput("9898989898")
+        composeRule.onNodeWithTag("auth_password_input").performScrollTo().performTextInput("Social@2026")
+        composeRule.onNodeWithTag("auth_submit_button").performScrollTo().performClick()
+
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithTag("notifications_bell_button").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Open Notifications dialog
+        composeRule.onNodeWithTag("notifications_bell_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("notifications_dialog").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("notifications_dialog").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(StringsEn.cancel).performClick()
+        composeRule.waitForIdle()
+
+        // Create a Community Post from Home screen
+        composeRule.onNodeWithTag("home_lazy_column").performScrollToNode(hasTestTag("home_create_post_bar"))
+        composeRule.onNodeWithTag("home_create_post_bar").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("post_caption_input").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("post_caption_input").performTextInput("Namaste from UI Test Post!")
+        composeRule.onNodeWithTag("post_submit_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Namaste from UI Test Post!").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Namaste from UI Test Post!").assertIsDisplayed()
+
+        // Open Nearby People in Bazaar and open a user's profile dialog with Follow/Add Friend/Share
+        composeRule.onNodeWithTag("nav_bazaar").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bazaar_tab_nearby").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("nearby_lazy_column").fetchSemanticsNodes().isNotEmpty()
+        }
+        val viewProfileMatcher = SemanticsMatcher("nearby_view_profile") { node ->
+            node.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.TestTag) { "" }
+                .startsWith("nearby_view_profile_")
+        }
+        composeRule.onNodeWithTag("nearby_lazy_column").performScrollToNode(viewProfileMatcher)
+        composeRule.onAllNodes(viewProfileMatcher).onFirst().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("poster_contact_dialog").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("poster_add_friend_button").performClick()
+        composeRule.onNodeWithTag("poster_follow_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("poster_share_button").assertIsDisplayed()
     }
 }

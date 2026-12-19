@@ -24,6 +24,7 @@ data class UserEntity(
     val isVerified: Boolean = false,
     val isAdmin: Boolean = false,
     val isSuspended: Boolean = false,
+    val profilePhotoUri: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -42,6 +43,7 @@ data class MarketplaceItemEntity(
     val city: String,
     val state: String,
     val imageUri: String? = null,
+    val galleryUris: String = "",
     val status: String = "ACTIVE", // ACTIVE, SOLD, FLAGGED, REMOVED
     val createdAt: Long = System.currentTimeMillis()
 )
@@ -259,5 +261,62 @@ data class FriendRequestEntity(
     val senderId: Long,
     val receiverId: Long,
     val status: String = "PENDING", // PENDING, ACCEPTED
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "notifications",
+    indices = [Index(value = ["userId"])]
+)
+data class NotificationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
+    val actorId: Long,
+    val actorName: String,
+    val type: String, // FRIEND_REQUEST, FRIEND_ACCEPTED, NEW_FOLLOWER, POST_LIKE, POST_COMMENT
+    val referenceId: Long = 0L,
+    val messageEn: String,
+    val messageHi: String,
+    val isRead: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "social_posts")
+data class SocialPostEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val authorId: Long,
+    val authorName: String,
+    val authorCity: String,
+    val authorState: String,
+    val caption: String,
+    val photoUri: String? = null,
+    val galleryUris: String = "",
+    val likesCount: Int = 0,
+    val commentsCount: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "social_post_likes",
+    indices = [Index(value = ["postId", "userId"], unique = true)]
+)
+data class SocialPostLikeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val postId: Long,
+    val userId: Long,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "social_post_comments",
+    indices = [Index(value = ["postId"])]
+)
+data class SocialPostCommentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val postId: Long,
+    val authorId: Long,
+    val authorName: String,
+    val text: String,
     val createdAt: Long = System.currentTimeMillis()
 )

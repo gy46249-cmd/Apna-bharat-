@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,10 +21,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.data.local.AppLanguage
 import com.example.data.location.IndianCities
 import com.example.ui.i18n.LocalStrings
@@ -100,7 +105,8 @@ fun UserAvatarBadge(
     name: String,
     isVerified: Boolean = false,
     isAdmin: Boolean = false,
-    sizeDp: Int = 44
+    sizeDp: Int = 44,
+    photoUri: String? = null
 ) {
     val initials = name.trim().split(" ").filter { it.isNotBlank() }.take(2)
         .joinToString("") { it.first().uppercaseChar().toString() }.ifBlank { "AB" }
@@ -120,12 +126,21 @@ fun UserAvatarBadge(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = initials,
-                color = MaterialTheme.colorScheme.onPrimary,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
+            if (!photoUri.isNullOrBlank()) {
+                AsyncImage(
+                    model = Uri.parse(photoUri),
+                    contentDescription = name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text(
+                    text = initials,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
         if (isAdmin) {
             Box(
@@ -271,4 +286,14 @@ fun formatInr(amount: Long): String {
     }
     if (rest.isNotEmpty()) groups.add(0, rest)
     return "₹${groups.joinToString(",")},$lastThree"
+}
+
+fun shareViaAndroidSheet(context: Context, title: String, text: String) {
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    val chooser = Intent.createChooser(sendIntent, title)
+    runCatching { context.startActivity(chooser) }
 }

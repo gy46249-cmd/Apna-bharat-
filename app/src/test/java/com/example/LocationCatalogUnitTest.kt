@@ -98,6 +98,18 @@ class LocationCatalogUnitTest {
         assertNotEquals(StringsEn.unfriendAction, StringsHi.unfriendAction)
         assertNotEquals(StringsEn.discoverFriendsLabel, StringsHi.discoverFriendsLabel)
         assertNotEquals(StringsEn.requestSentLabel, StringsHi.requestSentLabel)
+        assertNotEquals(StringsEn.notificationsTitle, StringsHi.notificationsTitle)
+        assertNotEquals(StringsEn.markAllReadAction, StringsHi.markAllReadAction)
+        assertNotEquals(StringsEn.noNotificationsLabel, StringsHi.noNotificationsLabel)
+        assertNotEquals(StringsEn.communityPostsTitle, StringsHi.communityPostsTitle)
+        assertNotEquals(StringsEn.createPostAction, StringsHi.createPostAction)
+        assertNotEquals(StringsEn.editPostAction, StringsHi.editPostAction)
+        assertNotEquals(StringsEn.deletePostAction, StringsHi.deletePostAction)
+        assertNotEquals(StringsEn.postPlaceholderHint, StringsHi.postPlaceholderHint)
+        assertNotEquals(StringsEn.likeAction, StringsHi.likeAction)
+        assertNotEquals(StringsEn.commentAction, StringsHi.commentAction)
+        assertNotEquals(StringsEn.changeProfilePhoto, StringsHi.changeProfilePhoto)
+        assertNotEquals(StringsEn.postsLabel, StringsHi.postsLabel)
     }
 
     @Test

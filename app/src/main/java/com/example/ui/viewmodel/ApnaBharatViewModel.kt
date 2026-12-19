@@ -76,6 +76,9 @@ class ApnaBharatViewModel @JvmOverloads constructor(
     private val _activeChatConversationId = MutableStateFlow<Long?>(null)
     val activeChatConversationId: StateFlow<Long?> = _activeChatConversationId.asStateFlow()
 
+    private val _activePostForComments = MutableStateFlow<Long?>(null)
+    val activePostForComments: StateFlow<Long?> = _activePostForComments.asStateFlow()
+
     private val _activeReelForComments = MutableStateFlow<Long?>(null)
     val activeReelForComments: StateFlow<Long?> = _activeReelForComments.asStateFlow()
 
@@ -250,6 +253,37 @@ class ApnaBharatViewModel @JvmOverloads constructor(
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val notifications: StateFlow<List<NotificationEntity>> = authState
+        .flatMapLatest { auth ->
+            if (auth is AuthUiState.Authenticated) repository.observeNotifications(auth.user.id)
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val unreadNotificationCount: StateFlow<Int> = authState
+        .flatMapLatest { auth ->
+            if (auth is AuthUiState.Authenticated) repository.observeUnreadNotificationCount(auth.user.id)
+            else flowOf(0)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val socialPosts: StateFlow<List<SocialPostEntity>> = repository.observeSocialPosts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val likedPostIds: StateFlow<Set<Long>> = authState
+        .flatMapLatest { auth ->
+            if (auth is AuthUiState.Authenticated) repository.observeUserLikedPostIds(auth.user.id)
+            else flowOf(emptySet())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    val activePostComments: StateFlow<List<SocialPostCommentEntity>> = _activePostForComments
+        .flatMapLatest { postId ->
+            if (postId == null) flowOf(emptyList())
+            else repository.observePostComments(postId)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val allMarketplaceAdmin: StateFlow<List<MarketplaceItemEntity>> = repository.observeAllMarketplaceAdmin()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val allPropertiesAdmin: StateFlow<List<PropertyEntity>> = repository.observeAllPropertiesAdmin()
@@ -488,6 +522,82 @@ class ApnaBharatViewModel @JvmOverloads constructor(
         }
     }
 
+    fun updateProfilePhoto(photoUri: String?) {
+        val user = currentUser ?: return
+        viewModelScope.launch {
+            repository.updateProfilePhoto(user.id, photoUri)
+            _statusBanner.value = if (language.value == AppLanguage.HINDI)
+                "प्रोफ़ाइल फ़ोटो अपडेट हो गई"
+            else "Profile photo updated"
+        }
+    }
+
+    // --- Notifications ---
+    fun markNotificationRead(id: Long) {
+        viewModelScope.launch { repository.markNotificationRead(id) }
+    }
+
+    fun markAllNotificationsRead() {
+        val user = currentUser ?: return
+        viewModelScope.launch { repository.markAllNotificationsRead(user.id) }
+    }
+
+    // --- Community Social Posts ---
+    fun openPostComments(postId: Long?) {
+        _activePostForComments.value = postId
+    }
+
+    fun createSocialPost(caption: String, photoUris: List<String>) {
+        val user = currentUser ?: return
+        if (caption.isBlank() && photoUris.isEmpty()) return
+        val (primaryUri, galleryJoined) = MediaStorageHelper.encodePhotoGallery(photoUris)
+        viewModelScope.launch {
+            repository.createSocialPost(
+                SocialPostEntity(
+                    authorId = user.id,
+                    authorName = user.fullName,
+                    authorCity = user.city,
+                    authorState = user.state,
+                    caption = caption.trim(),
+                    photoUri = primaryUri,
+                    galleryUris = galleryJoined
+                )
+            )
+            _statusBanner.value = if (language.value == AppLanguage.HINDI) "पोस्ट प्रकाशित हो गई" else "Post published!"
+        }
+    }
+
+    fun updateSocialPost(postId: Long, caption: String, photoUris: List<String>) {
+        val user = currentUser ?: return
+        if (caption.isBlank() && photoUris.isEmpty()) return
+        val (primaryUri, galleryJoined) = MediaStorageHelper.encodePhotoGallery(photoUris)
+        viewModelScope.launch {
+            if (repository.updateSocialPost(postId, user.id, caption, primaryUri, galleryJoined)) {
+                _statusBanner.value = if (language.value == AppLanguage.HINDI) "पोस्ट अपडेट हो गई" else "Post updated"
+            }
+        }
+    }
+
+    fun deleteSocialPost(postId: Long) {
+        val user = currentUser ?: return
+        viewModelScope.launch {
+            if (repository.deleteSocialPost(postId, user.id)) {
+                _statusBanner.value = if (language.value == AppLanguage.HINDI) "पोस्ट हटाई गई" else "Post deleted"
+            }
+        }
+    }
+
+    fun toggleSocialPostLike(postId: Long) {
+        val user = currentUser ?: return
+        viewModelScope.launch { repository.toggleSocialPostLike(postId, user.id) }
+    }
+
+    fun addSocialPostComment(postId: Long, text: String) {
+        val user = currentUser ?: return
+        if (text.isBlank()) return
+        viewModelScope.launch { repository.addSocialPostComment(postId, user.id, user.fullName, text) }
+    }
+
     // --- Marketplace ---
     fun createMarketplaceItem(
         title: String,
@@ -496,10 +606,12 @@ class ApnaBharatViewModel @JvmOverloads constructor(
         category: String,
         condition: String,
         city: String,
-        imageUri: String?
+        imageUri: String?,
+        galleryPhotos: List<String> = listOfNotNull(imageUri)
     ) {
         val user = currentUser ?: return
         val cityObj = IndianCities.findByName(city) ?: IndianCities.all.first()
+        val (primaryUri, galleryJoined) = MediaStorageHelper.encodePhotoGallery(galleryPhotos)
         viewModelScope.launch {
             repository.addMarketplaceItem(
                 MarketplaceItemEntity(
@@ -514,7 +626,8 @@ class ApnaBharatViewModel @JvmOverloads constructor(
                     condition = condition,
                     city = cityObj.nameEn,
                     state = cityObj.state,
-                    imageUri = imageUri
+                    imageUri = primaryUri ?: imageUri,
+                    galleryUris = galleryJoined
                 )
             )
             _statusBanner.value = if (language.value == AppLanguage.HINDI) "बाज़ार में लिस्टिंग जुड़ गई" else "Listing posted!"

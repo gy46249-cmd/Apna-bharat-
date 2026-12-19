@@ -25,9 +25,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ConversationEntity::class,
         ChatMessageEntity::class,
         UserFollowEntity::class,
-        FriendRequestEntity::class
+        FriendRequestEntity::class,
+        NotificationEntity::class,
+        SocialPostEntity::class,
+        SocialPostLikeEntity::class,
+        SocialPostCommentEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class ApnaBharatDatabase : RoomDatabase() {
@@ -43,6 +47,8 @@ abstract class ApnaBharatDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
     abstract fun followDao(): FollowDao
     abstract fun friendDao(): FriendDao
+    abstract fun notificationDao(): NotificationDao
+    abstract fun socialPostDao(): SocialPostDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -95,6 +101,81 @@ abstract class ApnaBharatDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE users ADD COLUMN profilePhotoUri TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE marketplace_items ADD COLUMN galleryUris TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS notifications (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        userId INTEGER NOT NULL,
+                        actorId INTEGER NOT NULL,
+                        actorName TEXT NOT NULL,
+                        type TEXT NOT NULL,
+                        referenceId INTEGER NOT NULL,
+                        messageEn TEXT NOT NULL,
+                        messageHi TEXT NOT NULL,
+                        isRead INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_notifications_userId ON notifications (userId)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS social_posts (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        authorId INTEGER NOT NULL,
+                        authorName TEXT NOT NULL,
+                        authorCity TEXT NOT NULL,
+                        authorState TEXT NOT NULL,
+                        caption TEXT NOT NULL,
+                        photoUri TEXT DEFAULT NULL,
+                        galleryUris TEXT NOT NULL,
+                        likesCount INTEGER NOT NULL,
+                        commentsCount INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS social_post_likes (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        postId INTEGER NOT NULL,
+                        userId INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS index_social_post_likes_postId_userId
+                    ON social_post_likes (postId, userId)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS social_post_comments (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        postId INTEGER NOT NULL,
+                        authorId INTEGER NOT NULL,
+                        authorName TEXT NOT NULL,
+                        text TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_social_post_comments_postId ON social_post_comments (postId)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: ApnaBharatDatabase? = null
 
@@ -105,7 +186,7 @@ abstract class ApnaBharatDatabase : RoomDatabase() {
                     ApnaBharatDatabase::class.java,
                     "apna_bharat_db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

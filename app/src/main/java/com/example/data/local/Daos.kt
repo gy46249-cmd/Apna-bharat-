@@ -47,6 +47,9 @@ interface UserDao {
 
     @Query("UPDATE users SET city = :city, state = :state, latitude = :lat, longitude = :lon WHERE id = :userId")
     suspend fun updateLocation(userId: Long, city: String, state: String, lat: Double, lon: Double)
+
+    @Query("UPDATE users SET profilePhotoUri = :photoUri WHERE id = :userId")
+    suspend fun updateProfilePhoto(userId: Long, photoUri: String?)
 }
 
 @Dao
@@ -265,4 +268,70 @@ interface FriendDao {
 
     @Query("DELETE FROM friend_requests WHERE id = :id")
     suspend fun deleteRelationById(id: Long)
+}
+
+@Dao
+interface NotificationDao {
+    @Query("SELECT * FROM notifications WHERE userId = :userId ORDER BY createdAt DESC")
+    fun observeNotificationsForUser(userId: Long): Flow<List<NotificationEntity>>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE userId = :userId AND isRead = 0")
+    fun observeUnreadCount(userId: Long): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNotification(notification: NotificationEntity): Long
+
+    @Query("UPDATE notifications SET isRead = 1 WHERE id = :notificationId")
+    suspend fun markAsRead(notificationId: Long)
+
+    @Query("UPDATE notifications SET isRead = 1 WHERE userId = :userId")
+    suspend fun markAllAsRead(userId: Long)
+}
+
+@Dao
+interface SocialPostDao {
+    @Query("SELECT * FROM social_posts ORDER BY createdAt DESC")
+    fun observeAllPosts(): Flow<List<SocialPostEntity>>
+
+    @Query("SELECT * FROM social_post_likes WHERE userId = :userId")
+    fun observeLikesByUser(userId: Long): Flow<List<SocialPostLikeEntity>>
+
+    @Query("SELECT * FROM social_post_comments WHERE postId = :postId ORDER BY createdAt ASC")
+    fun observeCommentsForPost(postId: Long): Flow<List<SocialPostCommentEntity>>
+
+    @Query("SELECT * FROM social_posts WHERE id = :postId LIMIT 1")
+    suspend fun getPostById(postId: Long): SocialPostEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPost(post: SocialPostEntity): Long
+
+    @Query("UPDATE social_posts SET caption = :caption, photoUri = :photoUri, galleryUris = :galleryUris, updatedAt = :updatedAt WHERE id = :postId")
+    suspend fun updatePost(postId: Long, caption: String, photoUri: String?, galleryUris: String, updatedAt: Long)
+
+    @Query("DELETE FROM social_posts WHERE id = :postId")
+    suspend fun deletePostById(postId: Long)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM social_post_likes WHERE postId = :postId AND userId = :userId)")
+    suspend fun hasUserLiked(postId: Long, userId: Long): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertLike(like: SocialPostLikeEntity): Long
+
+    @Query("DELETE FROM social_post_likes WHERE postId = :postId AND userId = :userId")
+    suspend fun deleteLike(postId: Long, userId: Long)
+
+    @Query("DELETE FROM social_post_likes WHERE postId = :postId")
+    suspend fun deleteLikesForPost(postId: Long)
+
+    @Query("UPDATE social_posts SET likesCount = (SELECT COUNT(*) FROM social_post_likes WHERE postId = :postId) WHERE id = :postId")
+    suspend fun syncLikesCount(postId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertComment(comment: SocialPostCommentEntity): Long
+
+    @Query("DELETE FROM social_post_comments WHERE postId = :postId")
+    suspend fun deleteCommentsForPost(postId: Long)
+
+    @Query("UPDATE social_posts SET commentsCount = (SELECT COUNT(*) FROM social_post_comments WHERE postId = :postId) WHERE id = :postId")
+    suspend fun syncCommentsCount(postId: Long)
 }

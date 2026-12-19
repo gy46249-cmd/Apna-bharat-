@@ -50,8 +50,15 @@ fun HomeScreen(
     marketplaceItems: List<MarketplaceItemEntity>,
     newsArticles: List<NewsArticleEntity>,
     nearbyPeople: List<NearbyPersonUi>,
+    socialPosts: List<SocialPostEntity> = emptyList(),
+    likedPostIds: Set<Long> = emptySet(),
     usersById: Map<Long, UserEntity>,
     onSearchChange: (String) -> Unit,
+    onCreatePost: (String, List<String>) -> Unit = { _, _ -> },
+    onUpdatePost: (Long, String, List<String>) -> Unit = { _, _, _ -> },
+    onDeletePost: (Long) -> Unit = {},
+    onTogglePostLike: (Long) -> Unit = {},
+    onOpenPostComments: (Long) -> Unit = {},
     onOpenBazaarSection: (BazaarSection) -> Unit,
     onOpenReels: () -> Unit,
     onOpenChatTab: () -> Unit,
@@ -61,6 +68,18 @@ fun HomeScreen(
     onMessageSeller: (Long, String, String) -> Unit
 ) {
     val strings = LocalStrings.current
+    var showCreatePostDialog by remember { mutableStateOf(false) }
+    var editingPost by remember { mutableStateOf<SocialPostEntity?>(null) }
+
+    val filteredPosts = remember(socialPosts, locationFilter, searchQuery) {
+        socialPosts.filter { post ->
+            val locOk = IndianCities.matchesLocation(post.authorCity, post.authorState, locationFilter)
+            val queryOk = searchQuery.isBlank() ||
+                post.caption.contains(searchQuery, ignoreCase = true) ||
+                post.authorName.contains(searchQuery, ignoreCase = true)
+            locOk && queryOk
+        }
+    }
 
     val filteredDeals = remember(marketplaceItems, locationFilter, searchQuery) {
         marketplaceItems.filter { item ->
@@ -121,7 +140,9 @@ fun HomeScreen(
     )
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("home_lazy_column"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
@@ -256,6 +277,76 @@ fun HomeScreen(
             }
         }
 
+        // Community Feed Composer ("What's on your mind?") & Social Posts
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeaderRow(
+                    title = strings.communityPostsTitle,
+                    actionLabel = "+ ${strings.createPostAction}",
+                    onActionClick = { showCreatePostDialog = true }
+                )
+                Surface(
+                    onClick = { showCreatePostDialog = true },
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .testTag("home_create_post_bar")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        UserAvatarBadge(
+                            name = currentUser.fullName,
+                            isVerified = currentUser.isVerified,
+                            isAdmin = currentUser.isAdmin,
+                            sizeDp = 40,
+                            photoUri = currentUser.profilePhotoUri
+                        )
+                        Text(
+                            text = strings.postPlaceholderHint,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            Icons.Filled.AddPhotoAlternate,
+                            contentDescription = strings.addPhotosAction,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        if (filteredPosts.isNotEmpty()) {
+            items(filteredPosts, key = { "social_post_${it.id}" }) { post ->
+                SocialPostCard(
+                    post = post,
+                    currentUser = currentUser,
+                    authorUser = usersById[post.authorId],
+                    isLiked = post.id in likedPostIds,
+                    language = language,
+                    onToggleLike = { onTogglePostLike(post.id) },
+                    onOpenComments = { onOpenPostComments(post.id) },
+                    onEditPost = { editingPost = post },
+                    onDeletePost = { onDeletePost(post.id) },
+                    onInspectAuthor = {
+                        onInspectPoster(post.authorId, post.authorName, "Post: ${post.caption.take(36)}")
+                    },
+                    onMessageAuthor = {
+                        onMessageSeller(post.authorId, post.authorName, "Post by ${post.authorName}")
+                    }
+                )
+            }
+        }
+
         // Quick Mobile Recharge Promo Strip
         item {
             Surface(
@@ -373,7 +464,8 @@ fun HomeScreen(
                                         UserAvatarBadge(
                                             name = item.sellerName,
                                             isVerified = poster?.isVerified == true,
-                                            sizeDp = 24
+                                            sizeDp = 24,
+                                            photoUri = poster?.profilePhotoUri
                                         )
                                         Text(
                                             text = "${strings.postedByLabel}: ${item.sellerName}",
@@ -446,7 +538,8 @@ fun HomeScreen(
                                     UserAvatarBadge(
                                         name = nearby.user.fullName,
                                         isVerified = nearby.user.isVerified,
-                                        sizeDp = 38
+                                        sizeDp = 38,
+                                        photoUri = nearby.user.profilePhotoUri
                                     )
                                     Column {
                                         Text(
@@ -524,5 +617,29 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (showCreatePostDialog) {
+        CreateOrEditPostDialog(
+            initialPost = null,
+            language = language,
+            onDismiss = { showCreatePostDialog = false },
+            onSubmit = { caption, photos ->
+                onCreatePost(caption, photos)
+                showCreatePostDialog = false
+            }
+        )
+    }
+
+    editingPost?.let { target ->
+        CreateOrEditPostDialog(
+            initialPost = target,
+            language = language,
+            onDismiss = { editingPost = null },
+            onSubmit = { caption, photos ->
+                onUpdatePost(target.id, caption, photos)
+                editingPost = null
+            }
+        )
     }
 }

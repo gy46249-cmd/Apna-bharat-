@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
-import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,13 +19,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.local.AppLanguage
-import com.example.data.local.UserEntity
+import com.example.data.local.*
 import com.example.data.location.IndianCities
-import com.example.ui.components.StateDistrictCityField
-import com.example.ui.components.StatusPill
-import com.example.ui.components.UserAvatarBadge
+import com.example.ui.components.*
 import com.example.ui.i18n.LocalStrings
+import kotlinx.coroutines.launch
 
 @Composable
 fun ProfileScreen(
@@ -33,8 +34,17 @@ fun ProfileScreen(
     friendCount: Int = 0,
     followerCount: Int = 0,
     followingCount: Int = 0,
+    myPosts: List<SocialPostEntity> = emptyList(),
+    likedPostIds: Set<Long> = emptySet(),
+    usersById: Map<Long, UserEntity> = emptyMap(),
     onTogglePrivacy: (Boolean) -> Unit,
     onUpdateProfile: (String, String, String, String) -> Unit,
+    onUpdateProfilePhoto: (String?) -> Unit = {},
+    onCreatePost: (String, List<String>) -> Unit = { _, _ -> },
+    onUpdatePost: (Long, String, List<String>) -> Unit = { _, _, _ -> },
+    onDeletePost: (Long) -> Unit = {},
+    onTogglePostLike: (Long) -> Unit = {},
+    onOpenPostComments: (Long) -> Unit = {},
     onToggleLanguage: () -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
     onOpenAdminDashboard: () -> Unit,
@@ -43,7 +53,21 @@ fun ProfileScreen(
 ) {
     val strings = LocalStrings.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showEditDialog by remember { mutableStateOf(false) }
+    var showCreatePostDialog by remember { mutableStateOf(false) }
+    var editingPost by remember { mutableStateOf<SocialPostEntity?>(null) }
+
+    val profilePhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val persisted = MediaStorageHelper.persistPickedPhotos(context, listOf(uri), "profile_photos")
+                onUpdateProfilePhoto(persisted.firstOrNull())
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -71,7 +95,8 @@ fun ProfileScreen(
                         name = currentUser.fullName,
                         isVerified = currentUser.isVerified,
                         isAdmin = currentUser.isAdmin,
-                        sizeDp = 64
+                        sizeDp = 72,
+                        photoUri = currentUser.profilePhotoUri
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(currentUser.fullName, style = MaterialTheme.typography.headlineSmall)
@@ -99,11 +124,45 @@ fun ProfileScreen(
                     }
                 }
 
-                Text(
-                    text = currentUser.bio,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // Upload / Change Profile Photo Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            profilePhotoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("profile_upload_photo_button")
+                    ) {
+                        Icon(Icons.Filled.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.changeProfilePhoto, maxLines = 1)
+                    }
+                    if (!currentUser.profilePhotoUri.isNullOrBlank()) {
+                        OutlinedButton(
+                            onClick = { onUpdateProfilePhoto(null) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("profile_remove_photo_button")
+                        ) {
+                            Icon(Icons.Filled.DeleteOutline, contentDescription = strings.deletePostAction, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+
+                if (currentUser.bio.isNotBlank()) {
+                    Text(
+                        text = currentUser.bio,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 Text(
                     text = currentUser.phoneOrEmail,
@@ -117,9 +176,13 @@ fun ProfileScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${myPosts.size}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(strings.postsLabel, style = MaterialTheme.typography.labelSmall)
+                        }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("$friendCount", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(strings.friendsLabel, style = MaterialTheme.typography.labelSmall)
@@ -156,11 +219,7 @@ fun ProfileScreen(
                             } else {
                                 "Connect with ${currentUser.fullName} (${currentUser.city}) on Apna Bharat! #ApnaBharat"
                             }
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, shareText)
-                            }
-                            runCatching { context.startActivity(Intent.createChooser(intent, strings.shareAction)) }
+                            shareViaAndroidSheet(context, strings.shareAction, shareText)
                         },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
@@ -225,6 +284,37 @@ fun ProfileScreen(
                     Text(strings.darkThemeLabel, style = MaterialTheme.typography.titleSmall)
                     Switch(checked = darkTheme, onCheckedChange = onToggleDarkTheme)
                 }
+            }
+        }
+
+        // User's Own Posts (Create / Edit / Delete / Like / Comment / Share)
+        SectionHeaderRow(
+            title = if (language == AppLanguage.HINDI) "मेरी पोस्ट (${myPosts.size})" else "My Posts (${myPosts.size})",
+            actionLabel = "+ ${strings.createPostAction}",
+            onActionClick = { showCreatePostDialog = true }
+        )
+
+        if (myPosts.isEmpty()) {
+            EmptyModuleState(
+                icon = Icons.Filled.PostAdd,
+                title = if (language == AppLanguage.HINDI) "अभी कोई पोस्ट नहीं" else "No posts yet",
+                subtitle = if (language == AppLanguage.HINDI) "अपनी पहली फ़ोटो या अपडेट साझा करने के लिए '+ पोस्ट लिखें' दबाएं।" else "Tap '+ Create Post' to share photos and updates."
+            )
+        } else {
+            myPosts.forEach { post ->
+                SocialPostCard(
+                    post = post,
+                    currentUser = currentUser,
+                    authorUser = usersById[post.authorId] ?: currentUser,
+                    isLiked = post.id in likedPostIds,
+                    language = language,
+                    onToggleLike = { onTogglePostLike(post.id) },
+                    onOpenComments = { onOpenPostComments(post.id) },
+                    onEditPost = { editingPost = post },
+                    onDeletePost = { onDeletePost(post.id) },
+                    onInspectAuthor = {},
+                    onMessageAuthor = {}
+                )
             }
         }
 
@@ -298,50 +388,28 @@ fun ProfileScreen(
             dismissButton = { TextButton(onClick = { showEditDialog = false }) { Text(strings.cancel) } }
         )
     }
-}
 
-@Composable
-fun InspectedProfileDialog(
-    user: UserEntity,
-    onDismiss: () -> Unit,
-    onStartChat: () -> Unit
-) {
-    val strings = LocalStrings.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                UserAvatarBadge(name = user.fullName, isVerified = user.isVerified, isAdmin = user.isAdmin, sizeDp = 44)
-                Column {
-                    Text(user.fullName, style = MaterialTheme.typography.titleMedium)
-                    Text("${user.city}, ${user.state}", style = MaterialTheme.typography.bodySmall)
-                }
+    if (showCreatePostDialog) {
+        CreateOrEditPostDialog(
+            initialPost = null,
+            language = language,
+            onDismiss = { showCreatePostDialog = false },
+            onSubmit = { caption, photos ->
+                onCreatePost(caption, photos)
+                showCreatePostDialog = false
             }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusPill(
-                    text = if (user.isPrivateProfile) strings.privateProfile else strings.publicProfile
-                )
-                if (user.isPrivateProfile) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                        Text(strings.privateLockedNotice, style = MaterialTheme.typography.bodyMedium)
-                    }
-                } else {
-                    Text("${strings.professionLabel}: ${user.profession}", style = MaterialTheme.typography.labelLarge)
-                    Text(user.bio, style = MaterialTheme.typography.bodyMedium)
-                    Text("Contact: ${user.phoneOrEmail}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                }
+        )
+    }
+
+    editingPost?.let { target ->
+        CreateOrEditPostDialog(
+            initialPost = target,
+            language = language,
+            onDismiss = { editingPost = null },
+            onSubmit = { caption, photos ->
+                onUpdatePost(target.id, caption, photos)
+                editingPost = null
             }
-        },
-        confirmButton = {
-            Button(onClick = onStartChat) {
-                Text(strings.messageSeller)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(strings.cancel) }
-        }
-    )
+        )
+    }
 }

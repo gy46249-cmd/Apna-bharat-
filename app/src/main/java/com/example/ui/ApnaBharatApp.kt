@@ -24,6 +24,8 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.local.UserEntity
 import com.example.ui.components.BilingualToggleChip
 import com.example.ui.components.LocationSelectorChip
+import com.example.ui.components.NotificationsDialog
+import com.example.ui.components.PostCommentsBottomSheet
 import com.example.ui.components.PosterContactDialog
 import com.example.ui.i18n.LocalStrings
 import com.example.ui.i18n.stringsFor
@@ -123,7 +125,14 @@ private fun AuthenticatedShell(
     val followingCounts by viewModel.followingCounts.collectAsStateWithLifecycle()
     val friendStatusByUserId by viewModel.friendStatusByUserId.collectAsStateWithLifecycle()
     val friendCounts by viewModel.friendCounts.collectAsStateWithLifecycle()
+    val notifications by viewModel.notifications.collectAsStateWithLifecycle()
+    val unreadNotificationCount by viewModel.unreadNotificationCount.collectAsStateWithLifecycle()
+    val socialPosts by viewModel.socialPosts.collectAsStateWithLifecycle()
+    val likedPostIds by viewModel.likedPostIds.collectAsStateWithLifecycle()
+    val activePostIdForComments by viewModel.activePostForComments.collectAsStateWithLifecycle()
+    val activePostComments by viewModel.activePostComments.collectAsStateWithLifecycle()
     val gpsCoords by viewModel.deviceGpsCoords.collectAsStateWithLifecycle()
+    var showNotifications by remember { mutableStateOf(false) }
 
     val marketplaceItems by viewModel.marketplaceItems.collectAsStateWithLifecycle()
     val properties by viewModel.properties.collectAsStateWithLifecycle()
@@ -219,6 +228,18 @@ private fun AuthenticatedShell(
                                 )
                             },
                             actions = {
+                                IconButton(
+                                    onClick = { showNotifications = true },
+                                    modifier = Modifier.testTag("notifications_bell_button")
+                                ) {
+                                    if (unreadNotificationCount > 0) {
+                                        BadgedBox(badge = { Badge { Text("$unreadNotificationCount") } }) {
+                                            Icon(Icons.Filled.Notifications, contentDescription = strings.notificationsTitle)
+                                        }
+                                    } else {
+                                        Icon(Icons.Filled.NotificationsNone, contentDescription = strings.notificationsTitle)
+                                    }
+                                }
                                 LocationSelectorChip(
                                     locationFilter = locationFilter,
                                     language = language,
@@ -277,8 +298,15 @@ private fun AuthenticatedShell(
                                 marketplaceItems = marketplaceItems,
                                 newsArticles = news,
                                 nearbyPeople = nearbyPeople,
+                                socialPosts = socialPosts,
+                                likedPostIds = likedPostIds,
                                 usersById = usersById,
                                 onSearchChange = { viewModel.setSearchQuery(it) },
+                                onCreatePost = viewModel::createSocialPost,
+                                onUpdatePost = viewModel::updateSocialPost,
+                                onDeletePost = viewModel::deleteSocialPost,
+                                onTogglePostLike = viewModel::toggleSocialPostLike,
+                                onOpenPostComments = viewModel::openPostComments,
                                 onOpenBazaarSection = { section ->
                                     viewModel.selectBazaarSection(section)
                                     navigateTab(ApnaRoutes.BAZAAR)
@@ -450,12 +478,17 @@ private fun AuthenticatedShell(
                                 conversations = conversations,
                                 activeConversationId = activeConvId,
                                 activeMessages = activeMessages,
+                                usersById = usersById,
                                 onSelectConversation = viewModel::selectChatConversation,
-                                onSendMessage = viewModel::sendChatMessage
+                                onSendMessage = viewModel::sendChatMessage,
+                                onInspectUser = { viewModel.inspectProfile(it) }
                             )
                         }
 
                         composable(ApnaRoutes.PROFILE) {
+                            val myPosts = remember(socialPosts, currentUser.id) {
+                                socialPosts.filter { it.authorId == currentUser.id }
+                            }
                             ProfileScreen(
                                 currentUser = currentUser,
                                 language = language,
@@ -464,8 +497,17 @@ private fun AuthenticatedShell(
                                 friendCount = friendCounts[currentUser.id] ?: 0,
                                 followerCount = followerCounts[currentUser.id] ?: 0,
                                 followingCount = followingCounts[currentUser.id] ?: 0,
+                                myPosts = myPosts,
+                                likedPostIds = likedPostIds,
+                                usersById = usersById,
                                 onTogglePrivacy = viewModel::togglePrivacy,
                                 onUpdateProfile = viewModel::updateProfile,
+                                onUpdateProfilePhoto = viewModel::updateProfilePhoto,
+                                onCreatePost = viewModel::createSocialPost,
+                                onUpdatePost = viewModel::updateSocialPost,
+                                onDeletePost = viewModel::deleteSocialPost,
+                                onTogglePostLike = viewModel::toggleSocialPostLike,
+                                onOpenPostComments = viewModel::openPostComments,
                                 onToggleLanguage = viewModel::toggleLanguage,
                                 onToggleDarkTheme = viewModel::setDarkTheme,
                                 onOpenAdminDashboard = { navController.navigate(ApnaRoutes.ADMIN) },
@@ -501,6 +543,9 @@ private fun AuthenticatedShell(
     }
 
     inspectedUser?.let { target ->
+        val targetPosts = remember(socialPosts, target.id) {
+            socialPosts.filter { it.authorId == target.id }
+        }
         PosterContactDialog(
             posterUser = target,
             fallbackName = target.fullName,
@@ -511,6 +556,7 @@ private fun AuthenticatedShell(
             followingCount = followingCounts[target.id] ?: 0,
             friendCount = friendCounts[target.id] ?: 0,
             friendStatus = friendStatusByUserId[target.id] ?: com.example.data.repository.FriendRelationStatus.NONE,
+            userPosts = targetPosts,
             language = language,
             onToggleFollow = { viewModel.toggleFollow(target.id, target.fullName) },
             onSendFriendRequest = { viewModel.sendFriendRequest(target.id, target.fullName) },
@@ -527,6 +573,9 @@ private fun AuthenticatedShell(
     inspectedPoster?.let { target ->
         val resolvedUser = usersById[target.userId]
         val displayName = resolvedUser?.fullName ?: target.fallbackName
+        val targetPosts = remember(socialPosts, target.userId) {
+            socialPosts.filter { it.authorId == target.userId }
+        }
         PosterContactDialog(
             posterUser = resolvedUser,
             fallbackName = target.fallbackName,
@@ -537,6 +586,7 @@ private fun AuthenticatedShell(
             followingCount = followingCounts[target.userId] ?: 0,
             friendCount = friendCounts[target.userId] ?: 0,
             friendStatus = friendStatusByUserId[target.userId] ?: com.example.data.repository.FriendRelationStatus.NONE,
+            userPosts = targetPosts,
             language = language,
             onToggleFollow = { viewModel.toggleFollow(target.userId, displayName) },
             onSendFriendRequest = { viewModel.sendFriendRequest(target.userId, displayName) },
@@ -547,6 +597,34 @@ private fun AuthenticatedShell(
                 viewModel.clearInspectedPoster()
                 openChat(target.userId, displayName, target.contextTag)
             }
+        )
+    }
+
+    if (showNotifications) {
+        NotificationsDialog(
+            notifications = notifications,
+            usersById = usersById,
+            friendStatusByUserId = friendStatusByUserId,
+            language = language,
+            onMarkRead = viewModel::markNotificationRead,
+            onMarkAllRead = viewModel::markAllNotificationsRead,
+            onAcceptFriend = viewModel::acceptFriendRequest,
+            onDeclineFriend = viewModel::cancelOrUnfriend,
+            onOpenActorProfile = { actorId, actorName ->
+                showNotifications = false
+                viewModel.inspectPoster(actorId, actorName, strings.notificationsTitle)
+            },
+            onDismiss = { showNotifications = false }
+        )
+    }
+
+    activePostIdForComments?.let { postId ->
+        PostCommentsBottomSheet(
+            comments = activePostComments,
+            usersById = usersById,
+            language = language,
+            onDismiss = { viewModel.openPostComments(null) },
+            onAddComment = { text -> viewModel.addSocialPostComment(postId, text) }
         )
     }
 }
