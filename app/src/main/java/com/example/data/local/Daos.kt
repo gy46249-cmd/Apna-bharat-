@@ -299,6 +299,9 @@ interface SocialPostDao {
     @Query("SELECT * FROM social_post_comments WHERE postId = :postId ORDER BY createdAt ASC")
     fun observeCommentsForPost(postId: Long): Flow<List<SocialPostCommentEntity>>
 
+    @Query("SELECT COUNT(*) FROM social_posts")
+    suspend fun countPosts(): Int
+
     @Query("SELECT * FROM social_posts WHERE id = :postId LIMIT 1")
     suspend fun getPostById(postId: Long): SocialPostEntity?
 

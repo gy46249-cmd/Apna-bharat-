@@ -37,7 +37,10 @@ class ApnaBharatRepository(private val db: ApnaBharatDatabase) {
 
     // --- Seeding Pan-India Sample Community Data (no hardcoded admin credentials) ---
     suspend fun ensureSeedData() {
-        if (userDao.countUsers() > 0) return
+        if (userDao.countUsers() > 0) {
+            ensureSeedSocialPostsIfEmpty()
+            return
+        }
 
         val now = System.currentTimeMillis()
         // Community member profiles use randomized non-login salt/hashes so they never hold guessable passwords
@@ -542,28 +545,42 @@ class ApnaBharatRepository(private val db: ApnaBharatDatabase) {
         )
 
         // Community Social Posts
-        socialPostDao.insertPost(
-            SocialPostEntity(
-                authorId = aaravId,
-                authorName = "Aarav Sharma",
-                authorCity = "Jaipur",
-                authorState = "Rajasthan",
-                caption = "Namaste Bharat! Finished a fresh batch of natural indigo block-printed cotton stoles in Jaipur today. Happy to connect with textile lovers and boutique owners across India!",
-                likesCount = 14,
-                commentsCount = 1
+        ensureSeedSocialPostsIfEmpty(aaravId, rajeshId)
+    }
+
+    private suspend fun ensureSeedSocialPostsIfEmpty(
+        preferredAaravId: Long? = null,
+        preferredRajeshId: Long? = null
+    ) {
+        if (socialPostDao.countPosts() > 0) return
+        val aarav = if (preferredAaravId != null) userDao.getUserById(preferredAaravId) else userDao.getUserByIdentifier("aarav.jaipur@community.in")
+        val rajesh = if (preferredRajeshId != null) userDao.getUserById(preferredRajeshId) else userDao.getUserByIdentifier("rajesh.indore@community.in")
+        if (aarav != null) {
+            socialPostDao.insertPost(
+                SocialPostEntity(
+                    authorId = aarav.id,
+                    authorName = aarav.fullName,
+                    authorCity = aarav.city,
+                    authorState = aarav.state,
+                    caption = "Namaste Bharat! Finished a fresh batch of natural indigo block-printed cotton stoles in Jaipur today. Happy to connect with textile lovers and boutique owners across India!",
+                    likesCount = 0,
+                    commentsCount = 0
+                )
             )
-        )
-        socialPostDao.insertPost(
-            SocialPostEntity(
-                authorId = rajeshId,
-                authorName = "Rajesh Patel",
-                authorCity = "Indore",
-                authorState = "Madhya Pradesh",
-                caption = "Morning field inspection in Malwa! Organic wheat crop looking healthy with zero chemical spray this season. Farmers can message me anytime for soil & agri-drone tips.",
-                likesCount = 21,
-                commentsCount = 0
+        }
+        if (rajesh != null) {
+            socialPostDao.insertPost(
+                SocialPostEntity(
+                    authorId = rajesh.id,
+                    authorName = rajesh.fullName,
+                    authorCity = rajesh.city,
+                    authorState = rajesh.state,
+                    caption = "Morning field inspection in Malwa! Organic wheat crop looking healthy with zero chemical spray this season. Farmers can message me anytime for soil & agri-drone tips.",
+                    likesCount = 0,
+                    commentsCount = 0
+                )
             )
-        )
+        }
     }
 
     // --- Authentication ---
