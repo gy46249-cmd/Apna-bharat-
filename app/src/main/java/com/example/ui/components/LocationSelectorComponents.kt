@@ -373,7 +373,7 @@ fun StateDistrictCityPickerDialog(
                         if (searchResults.states.isNotEmpty()) {
                             item {
                                 Text(
-                                    text = strings.stateLabel,
+                                    text = "${strings.stateLabel} (${searchResults.states.size})",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(top = 4.dp)
@@ -397,7 +397,7 @@ fun StateDistrictCityPickerDialog(
                         if (searchResults.districts.isNotEmpty()) {
                             item {
                                 Text(
-                                    text = strings.districtLabel,
+                                    text = "${strings.districtLabel} (${searchResults.districts.size})",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.secondary,
                                     modifier = Modifier.padding(top = 6.dp)
@@ -423,7 +423,7 @@ fun StateDistrictCityPickerDialog(
                         if (searchResults.cities.isNotEmpty()) {
                             item {
                                 Text(
-                                    text = strings.cityTownLabel,
+                                    text = "${strings.cityTownLabel} (${searchResults.cities.size})",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.tertiary,
                                     modifier = Modifier.padding(top = 6.dp)
@@ -520,52 +520,101 @@ fun StateDistrictCityPickerDialog(
                         }
                     }
 
-                    // 3-Step Cascading Navigation Tabs: State -> District -> City
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val statePillText = if (draftState.isBlank()) {
-                            "1. ${strings.stateLabel}"
-                        } else {
-                            val st = IndianCities.findState(draftState)
-                            if (language == AppLanguage.HINDI) st?.nameHi ?: draftState else st?.nameEn ?: draftState
-                        }
-                        val districtPillText = if (draftDistrict.isBlank()) {
-                            "2. ${strings.districtLabel}"
-                        } else {
-                            val d = districtsInDraftState.firstOrNull { it.nameEn == draftDistrict }
-                            if (language == AppLanguage.HINDI) d?.nameHi ?: draftDistrict else d?.nameEn ?: draftDistrict
-                        }
-                        val cityPillText = "3. ${strings.cityTownLabel}"
-
-                        FilterChip(
-                            selected = activeStep == LocationPickerStep.STATE,
-                            onClick = { activeStep = LocationPickerStep.STATE },
-                            label = { Text(statePillText, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("location_step_state")
-                        )
-                        FilterChip(
-                            selected = activeStep == LocationPickerStep.DISTRICT,
-                            enabled = draftState.isNotBlank(),
-                            onClick = { activeStep = LocationPickerStep.DISTRICT },
-                            label = { Text(districtPillText, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("location_step_district")
-                        )
-                        FilterChip(
-                            selected = activeStep == LocationPickerStep.CITY,
-                            enabled = draftDistrict.isNotBlank(),
-                            onClick = { activeStep = LocationPickerStep.CITY },
-                            label = { Text(cityPillText, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("location_step_city")
-                        )
+                    // 3-Step Cascading Navigation Tabs: State -> District -> City (scrollable so full names never clip)
+                    val statePillText = if (draftState.isBlank()) {
+                        "1. ${strings.stateLabel}"
+                    } else {
+                        val st = IndianCities.findState(draftState)
+                        if (language == AppLanguage.HINDI) st?.nameHi ?: draftState else st?.nameEn ?: draftState
                     }
+                    val districtPillText = if (draftDistrict.isBlank()) {
+                        "2. ${strings.districtLabel}"
+                    } else {
+                        val d = districtsInDraftState.firstOrNull { it.nameEn == draftDistrict }
+                        if (language == AppLanguage.HINDI) d?.nameHi ?: draftDistrict else d?.nameEn ?: draftDistrict
+                    }
+                    val cityPillText = "3. ${strings.cityTownLabel}"
+
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        item(key = "step_state") {
+                            FilterChip(
+                                selected = activeStep == LocationPickerStep.STATE,
+                                onClick = { activeStep = LocationPickerStep.STATE },
+                                label = { Text(statePillText, maxLines = 1) },
+                                modifier = Modifier.testTag("location_step_state")
+                            )
+                        }
+                        item(key = "arrow_1") {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        item(key = "step_district") {
+                            FilterChip(
+                                selected = activeStep == LocationPickerStep.DISTRICT,
+                                enabled = draftState.isNotBlank(),
+                                onClick = { activeStep = LocationPickerStep.DISTRICT },
+                                label = { Text(districtPillText, maxLines = 1) },
+                                modifier = Modifier.testTag("location_step_district")
+                            )
+                        }
+                        item(key = "arrow_2") {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        item(key = "step_city") {
+                            FilterChip(
+                                selected = activeStep == LocationPickerStep.CITY,
+                                enabled = draftDistrict.isNotBlank(),
+                                onClick = { activeStep = LocationPickerStep.CITY },
+                                label = { Text(cityPillText, maxLines = 1) },
+                                modifier = Modifier.testTag("location_step_city")
+                            )
+                        }
+                    }
+
+                    // Active step summary header with full count
+                    val stepSummary = when (activeStep) {
+                        LocationPickerStep.STATE -> {
+                            val total = IndianCities.states.size
+                            if (language == AppLanguage.HINDI) "$total राज्य एवं केंद्र शासित प्रदेश"
+                            else "$total States & Union Territories"
+                        }
+                        LocationPickerStep.DISTRICT -> {
+                            val stObj = IndianCities.findState(draftState)
+                            val stName = if (language == AppLanguage.HINDI) stObj?.nameHi ?: draftState else stObj?.nameEn ?: draftState
+                            val count = districtsInDraftState.size
+                            if (language == AppLanguage.HINDI) "$stName • $count जिले"
+                            else "$stName • $count ${if (count == 1) "District" else "Districts"}"
+                        }
+                        LocationPickerStep.CITY -> {
+                            val dObj = districtsInDraftState.firstOrNull { it.nameEn == draftDistrict }
+                            val dName = if (language == AppLanguage.HINDI) dObj?.nameHi ?: draftDistrict else dObj?.nameEn ?: draftDistrict
+                            val count = citiesInDraftDistrict.size
+                            if (language == AppLanguage.HINDI) "$dName • $count शहर/कस्बे"
+                            else "$dName • $count ${if (count == 1) "City/Town" else "Cities/Towns"}"
+                        }
+                    }
+                    Text(
+                        text = stepSummary,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(horizontal = 2.dp)
+                            .testTag("location_step_summary")
+                    )
 
                     // Cascading Options List
                     LazyColumn(
@@ -576,14 +625,15 @@ fun StateDistrictCityPickerDialog(
                     ) {
                         when (activeStep) {
                             LocationPickerStep.STATE -> {
-                                items(IndianCities.states, key = { it.nameEn }) { state ->
+                                items(IndianCities.states, key = { "st_${it.nameEn}" }) { state ->
                                     val distCount = IndianCities.districtsForState(state.nameEn).size
                                     val isCurrent = draftState.equals(state.nameEn, ignoreCase = true)
+                                    val distUnit = if (distCount == 1) "District" else "Districts"
                                     LocationOptionRow(
                                         title = if (language == AppLanguage.HINDI) state.nameHi else state.nameEn,
                                         subtitle = if (language == AppLanguage.HINDI)
                                             "${state.nameEn} • $distCount जिले"
-                                        else "${state.nameHi} • $distCount Districts",
+                                        else "${state.nameHi} • $distCount $distUnit",
                                         badge = null,
                                         isSelected = isCurrent,
                                         modifier = Modifier.testTag("state_opt_${state.nameEn.lowercase().replace(" ", "_")}"),
@@ -616,14 +666,15 @@ fun StateDistrictCityPickerDialog(
                                         )
                                     }
                                 }
-                                items(districtsInDraftState, key = { it.nameEn }) { dist ->
+                                items(districtsInDraftState, key = { "dist_${it.stateEn}_${it.nameEn}" }) { dist ->
                                     val cityCount = IndianCities.citiesForDistrict(dist.stateEn, dist.nameEn).size
                                     val isCurrent = draftDistrict.equals(dist.nameEn, ignoreCase = true)
+                                    val cityUnit = if (cityCount == 1) "City/Town" else "Cities/Towns"
                                     LocationOptionRow(
                                         title = if (language == AppLanguage.HINDI) dist.nameHi else dist.nameEn,
                                         subtitle = if (language == AppLanguage.HINDI)
                                             "${dist.nameEn} • $cityCount शहर/कस्बे"
-                                        else "${dist.nameHi} • $cityCount Cities/Towns",
+                                        else "${dist.nameHi} • $cityCount $cityUnit",
                                         badge = null,
                                         isSelected = isCurrent,
                                         modifier = Modifier.testTag("district_opt_${dist.nameEn.lowercase().replace(" ", "_")}"),
@@ -657,7 +708,7 @@ fun StateDistrictCityPickerDialog(
                                         )
                                     }
                                 }
-                                items(citiesInDraftDistrict, key = { it.nameEn }) { city ->
+                                items(citiesInDraftDistrict, key = { "ct_${it.state}_${it.districtEn}_${it.nameEn}" }) { city ->
                                     val isCurrent = initialFilter.city.equals(city.nameEn, ignoreCase = true)
                                     LocationOptionRow(
                                         title = if (language == AppLanguage.HINDI) city.nameHi else city.nameEn,

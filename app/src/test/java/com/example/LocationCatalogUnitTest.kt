@@ -12,8 +12,41 @@ class LocationCatalogUnitTest {
 
     @Test
     fun `states districts and cities hierarchy is populated and bilingual`() {
-        assertTrue(IndianCities.states.size >= 20)
-        assertTrue(IndianCities.all.size >= 80)
+        assertEquals("Expected all 28 states + 8 UTs", 36, IndianCities.states.size)
+        assertTrue("Expected 2000+ cities/towns pan-India, got ${IndianCities.all.size}", IndianCities.all.size >= 2000)
+
+        // Verify major states have full official district lists
+        assertEquals(55, IndianCities.districtsForState("Madhya Pradesh").size)
+        assertEquals(75, IndianCities.districtsForState("Uttar Pradesh").size)
+        assertEquals(50, IndianCities.districtsForState("Rajasthan").size)
+        assertEquals(36, IndianCities.districtsForState("Maharashtra").size)
+        assertEquals(38, IndianCities.districtsForState("Bihar").size)
+        assertEquals(33, IndianCities.districtsForState("Gujarat").size)
+        assertEquals(33, IndianCities.districtsForState("Chhattisgarh").size)
+        assertEquals(38, IndianCities.districtsForState("Tamil Nadu").size)
+        assertEquals(33, IndianCities.districtsForState("Telangana").size)
+        assertEquals(31, IndianCities.districtsForState("Karnataka").size)
+        assertEquals(30, IndianCities.districtsForState("Odisha").size)
+        assertEquals(35, IndianCities.districtsForState("Assam").size)
+        assertEquals(26, IndianCities.districtsForState("Andhra Pradesh").size)
+        assertEquals(24, IndianCities.districtsForState("Jharkhand").size)
+        assertEquals(23, IndianCities.districtsForState("West Bengal").size)
+        assertEquals(23, IndianCities.districtsForState("Punjab").size)
+        assertEquals(22, IndianCities.districtsForState("Haryana").size)
+        assertEquals(20, IndianCities.districtsForState("Jammu & Kashmir").size)
+        assertEquals(14, IndianCities.districtsForState("Kerala").size)
+        assertEquals(13, IndianCities.districtsForState("Uttarakhand").size)
+        assertEquals(12, IndianCities.districtsForState("Himachal Pradesh").size)
+        assertEquals(11, IndianCities.districtsForState("Delhi").size)
+
+        // Verify Madhya Pradesh -> Jabalpur district has full town/tehsil list
+        val jabalpurTowns = IndianCities.citiesForDistrict("Madhya Pradesh", "Jabalpur")
+        assertTrue("Expected 8+ towns in Jabalpur, got ${jabalpurTowns.size}", jabalpurTowns.size >= 8)
+        assertTrue(jabalpurTowns.any { it.nameEn == "Jabalpur" && it.nameHi == "जबलपुर" })
+        assertTrue(jabalpurTowns.any { it.nameEn == "Sihora" })
+        assertTrue(jabalpurTowns.any { it.nameEn == "Panagar" })
+        assertTrue(jabalpurTowns.any { it.nameEn == "Patan" })
+        assertTrue(jabalpurTowns.any { it.nameEn == "Bhedaghat" })
 
         val upDistricts = IndianCities.districtsForState("Uttar Pradesh")
         assertTrue(upDistricts.any { it.nameEn == "Lucknow" && it.nameHi == "लखनऊ" })
@@ -24,6 +57,19 @@ class LocationCatalogUnitTest {
         assertTrue(lucknowCities.any { it.nameEn == "Lucknow" })
         assertTrue(lucknowCities.any { it.nameEn == "Gomti Nagar" })
         assertTrue(lucknowCities.any { it.nameEn == "Malihabad" })
+
+        // Verify every state has >=1 district and every district has >=1 city/town, and no duplicate LazyColumn keys
+        val uniqueKeys = IndianCities.all.map { "${it.state.lowercase()}|${it.districtEn.lowercase()}|${it.nameEn.lowercase()}" }.toSet()
+        assertEquals(IndianCities.all.size, uniqueKeys.size)
+        IndianCities.states.forEach { st ->
+            val districts = IndianCities.districtsForState(st.nameEn)
+            assertTrue("State ${st.nameEn} has no districts", districts.isNotEmpty())
+            districts.forEach { dist ->
+                val towns = IndianCities.citiesForDistrict(st.nameEn, dist.nameEn)
+                assertTrue("District ${dist.nameEn} (${st.nameEn}) has no cities/towns", towns.isNotEmpty())
+            }
+        }
+        assertEquals(12, IndianCities.popularCities.size)
     }
 
     @Test
