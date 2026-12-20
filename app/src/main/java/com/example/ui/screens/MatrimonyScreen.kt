@@ -72,8 +72,11 @@ fun MatrimonyScreen(
     locationFilter: LocationFilter,
     profiles: List<MatrimonyProfileEntity>,
     sentInterests: List<MatrimonyInterestEntity>,
+    receivedInterests: List<MatrimonyInterestEntity> = emptyList(),
     usersById: Map<Long, UserEntity>,
     onSendInterest: (MatrimonyProfileEntity) -> Unit,
+    onRespondInterest: (MatrimonyInterestEntity, String) -> Unit = { _, _ -> },
+    onReportProfile: (Long, String, String) -> Unit = { _, _, _ -> },
     onCreateProfile: (String, String, Int, String, String, String, String, String, String, List<String>) -> Unit,
     onUpdateProfilePhotos: (MatrimonyProfileEntity, List<String>) -> Unit,
     onInspectPoster: (Long, String, String) -> Unit,
@@ -84,7 +87,14 @@ fun MatrimonyScreen(
     var showCreate by remember { mutableStateOf(false) }
     var editingPhotosProfile by remember { mutableStateOf<MatrimonyProfileEntity?>(null) }
     var lightboxState by remember { mutableStateOf<Pair<MatrimonyProfileEntity, Int>?>(null) }
+    var reportTarget by remember { mutableStateOf<MatrimonyProfileEntity?>(null) }
     val sentIds = remember(sentInterests) { sentInterests.map { it.profileId }.toSet() }
+    val matchedUserIds = remember(sentInterests, receivedInterests) {
+        buildSet {
+            sentInterests.filter { it.status == "ACCEPTED" }.forEach { add(it.toUserId) }
+            receivedInterests.filter { it.status == "ACCEPTED" }.forEach { add(it.fromUserId) }
+        }
+    }
 
     val filtered = remember(profiles, genderFilter, locationFilter) {
         profiles.filter { p ->
@@ -137,6 +147,46 @@ fun MatrimonyScreen(
             }
         }
 
+        if (receivedInterests.isNotEmpty()) {
+            item {
+                SectionHeaderRow(
+                    title = if (language == AppLanguage.HINDI) "प्राप्त विवाह अनुरोध (${receivedInterests.size})" else "Incoming Interests (${receivedInterests.size})"
+                )
+            }
+            items(receivedInterests, key = { "in_${it.id}" }) { interest ->
+                val sender = usersById[interest.fromUserId]
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(sender?.fullName ?: "Member #${interest.fromUserId}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            StatusPill(text = interest.status)
+                        }
+                        if (interest.status == "SENT") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { onRespondInterest(interest, "ACCEPTED") }) { Text("Accept") }
+                                TextButton(
+                                    onClick = { onRespondInterest(interest, "REJECTED") },
+                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                ) { Text("Reject") }
+                            }
+                        } else if (interest.status == "ACCEPTED") {
+                            FilledTonalButton(onClick = {
+                                onMessageFamily(interest.fromUserId, sender?.fullName ?: "Match", "Matrimony Match")
+                            }) { Text("Chat") }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             SectionHeaderRow(
                 title = if (language == AppLanguage.HINDI) "पसंद चुनें" else "Browse Matches",
@@ -170,25 +220,62 @@ fun MatrimonyScreen(
             items(filtered, key = { it.id }) { profile ->
                 val sent = profile.id in sentIds
                 val isOwnPost = profile.userId == currentUser.id
+                val isMatched = profile.userId in matchedUserIds
                 val photos = remember(profile.photoUri, profile.galleryUris) {
                     MediaStorageHelper.parsePhotoGallery(profile.photoUri, profile.galleryUris)
                 }
-                ShaadiProfileCard(
-                    profile = profile,
-                    photos = photos,
-                    language = language,
-                    posterUser = usersById[profile.userId],
-                    isOwnPost = isOwnPost,
-                    sent = sent,
-                    onSendInterest = { onSendInterest(profile) },
-                    onOpenPhotosEditor = { editingPhotosProfile = profile },
-                    onOpenLightbox = { index -> lightboxState = profile to index },
-                    onInspectPoster = {
-                        onInspectPoster(profile.userId, profile.fullName, "Matrimony: ${profile.fullName}")
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ShaadiProfileCard(
+                        profile = profile,
+                        photos = photos,
+                        language = language,
+                        posterUser = usersById[profile.userId],
+                        isOwnPost = isOwnPost,
+                        sent = sent,
+                        onSendInterest = { onSendInterest(profile) },
+                        onOpenPhotosEditor = { editingPhotosProfile = profile },
+                        onOpenLightbox = { index -> lightboxState = profile to index },
+                        onInspectPoster = {
+                            onInspectPoster(profile.userId, profile.fullName, "Matrimony: ${profile.fullName}")
+                        }
+                    )
+                    if (!isOwnPost) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (isMatched) {
+                                FilledTonalButton(onClick = { onMessageFamily(profile.userId, profile.fullName, "Matrimony Match") }) {
+                                    Text(if (language == AppLanguage.HINDI) "मैच चैट खोलें" else "Mutual Match • Chat")
+                                }
+                            } else {
+                                Text(
+                                    text = if (language == AppLanguage.HINDI) "चैट के लिए आपसी स्वीकृति आवश्यक" else "Mutual match unlocks direct chat",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TextButton(onClick = { reportTarget = profile }) {
+                                Text(if (language == AppLanguage.HINDI) "रिपोर्ट" else "Report", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
                     }
-                )
+                }
             }
         }
+    }
+
+    reportTarget?.let { target ->
+        com.example.ui.components.ReportContentDialog(
+            targetLabel = "Matrimony Profile: ${target.fullName}",
+            language = language,
+            onDismiss = { reportTarget = null },
+            onSubmit = { reason ->
+                onReportProfile(target.id, target.fullName, reason)
+                reportTarget = null
+            }
+        )
     }
 
     if (showCreate) {

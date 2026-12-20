@@ -251,14 +251,18 @@ internal val indiaLocationsWest: List<IndianCity> by lazy {
             "Vadodara" to "वडोदरा", "Padra" to "पादरा", "Dabhoi" to "डभोई", "Karjan" to "कर्जन", "Savli" to "सावली"))
         addAll(dist(gj, gjHi, "Valsad", "वलसाड", 20.5992, 72.9342,
             "Valsad" to "वलसाड", "Vapi" to "वापी", "Dharampur" to "धरमपुर", "Umargam" to "उमरगाम"))
+        addAll(dist(gj, gjHi, "Vav-Tharad", "वाव-थराद", 24.3914, 71.6285,
+            "Tharad" to "थराद", "Vav" to "वाव", "Suigam" to "सुईगाम", "Bhabhar" to "भाभर", "Lakhni" to "लाखनी", "Diyodar" to "दियोदर"))
 
-        // --- Goa (2 Districts) ---
+        // --- Goa (3 Districts) ---
         val ga = "Goa"
         val gaHi = "गोवा"
+        addAll(dist(ga, gaHi, "Kushavati", "कुशावती", 15.2121, 74.0772,
+            "Quepem" to "केपेम", "Sanguem" to "संगुएम", "Dharbandora" to "धारबांदोरा", "Canacona" to "काणकोण"))
         addAll(dist(ga, gaHi, "North Goa", "उत्तरी गोवा", 15.4909, 73.8278,
             "Panaji" to "पणजी", "Mapusa" to "मापुसा", "Calangute" to "कलंगुट", "Bicholim" to "बिचोलिम"))
         addAll(dist(ga, gaHi, "South Goa", "दक्षिणी गोवा", 15.2832, 73.9862,
-            "Margao" to "मडगांव", "Vasco da Gama" to "वास्को दा गामा", "Ponda" to "पोंडा", "Canacona" to "काणकोण"))
+            "Margao" to "मडगांव", "Vasco da Gama" to "वास्को दा गामा", "Ponda" to "पोंडा", "Curchorem" to "कुर्चोरेम"))
 
         // --- Dadra & Nagar Haveli and Daman & Diu (3 Districts) ---
         val dn = "Dadra & Nagar Haveli and Daman & Diu"

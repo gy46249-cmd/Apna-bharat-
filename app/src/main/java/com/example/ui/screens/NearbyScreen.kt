@@ -40,6 +40,7 @@ fun NearbyScreen(
     hasGpsCoords: Boolean,
     friendStatusByUserId: Map<Long, FriendRelationStatus>,
     friendCounts: Map<Long, Int>,
+    blockedUserIds: Set<Long> = emptySet(),
     onRefreshLocation: () -> Unit,
     onSendFriendRequest: (Long, String) -> Unit,
     onAcceptFriendRequest: (Long, String) -> Unit,
@@ -84,11 +85,12 @@ fun NearbyScreen(
         }
     }
 
-    val filtered = remember(nearbyPeople, maxKmFilter, activeTab, friendStatusByUserId) {
+    val filtered = remember(nearbyPeople, maxKmFilter, activeTab, friendStatusByUserId, blockedUserIds) {
         nearbyPeople.filter { item ->
+            if (item.user.id in blockedUserIds) return@filter false
             val st = friendStatusByUserId[item.user.id] ?: FriendRelationStatus.NONE
             when (activeTab) {
-                FriendsTabFilter.ALL -> item.distanceKm <= maxKmFilter
+                FriendsTabFilter.ALL -> item.user.hideExactLocation || item.distanceKm <= maxKmFilter
                 FriendsTabFilter.FRIENDS -> st == FriendRelationStatus.FRIENDS
                 FriendsTabFilter.REQUESTS -> st == FriendRelationStatus.REQUEST_RECEIVED || st == FriendRelationStatus.REQUEST_SENT
             }
@@ -271,7 +273,12 @@ fun NearbyScreen(
                                     }
                                 }
                                 Text(
-                                    text = "${String.format(Locale.US, "%.1f", item.distanceKm)} km away • ${IndianCities.formatCityWithDistrictAndState(user.city, user.state, language)}",
+                                    text = if (user.hideExactLocation) {
+                                        val hiddenLabel = if (language == AppLanguage.HINDI) "सटीक स्थान छिपा है" else "Location hidden"
+                                        "$hiddenLabel • ${IndianCities.formatCityWithDistrictAndState(user.city, user.state, language)}"
+                                    } else {
+                                        "${String.format(Locale.US, "%.1f", item.distanceKm)} km away • ${IndianCities.formatCityWithDistrictAndState(user.city, user.state, language)}"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )

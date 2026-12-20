@@ -2,21 +2,27 @@ package com.example.data.location
 
 internal val indiaLocationsNorth: List<IndianCity> by lazy {
     buildList {
-        // --- Delhi (11 Districts) ---
+        // --- Delhi (14 entries: all 13 MCD-aligned 2026 districts + Shahdara) ---
         val dl = "Delhi"
         val dlHi = "दिल्ली"
         addAll(dist(dl, dlHi, "Central Delhi", "मध्य दिल्ली", 28.6519, 77.2315,
             "Karol Bagh" to "करोल बाग", "Civil Lines" to "सिविल लाइंस", "Daryaganj" to "दरियागंज", "Paharganj" to "पहाड़गंज"))
+        addAll(dist(dl, dlHi, "Central North Delhi", "मध्य उत्तर दिल्ली", 28.7050, 77.2020,
+            "Model Town" to "मॉडल टाउन", "Adarsh Nagar" to "आदर्श नगर", "Shalimar Bagh" to "शालीमार बाग", "Wazirpur" to "वजीरपुर"))
         addAll(dist(dl, dlHi, "East Delhi", "पूर्वी दिल्ली", 28.6279, 77.2994,
             "Preet Vihar" to "प्रीत विहार", "Laxmi Nagar" to "लक्ष्मी नगर", "Mayur Vihar" to "मयूर विहार", "Patparganj" to "पटपड़गंज"))
         addAll(dist(dl, dlHi, "New Delhi", "नई दिल्ली", 28.6139, 77.2090,
             "Delhi NCR" to "दिल्ली एनसीआर", "Connaught Place" to "कनॉट प्लेस", "Chanakyapuri" to "चाणक्यपुरी", "Vasant Vihar" to "वसंत विहार"))
         addAll(dist(dl, dlHi, "North Delhi", "उत्तर दिल्ली", 28.7041, 77.1525,
-            "Alipur" to "अलीपुर", "Model Town" to "मॉडल टाउन", "Narela" to "नरेला", "Burari" to "बुराड़ी"))
+            "Alipur" to "अलीपुर", "Narela" to "नरेला", "Burari" to "बुराड़ी", "Mukherjee Nagar" to "मुखर्जी नगर"))
         addAll(dist(dl, dlHi, "North East Delhi", "उत्तर पूर्वी दिल्ली", 28.6980, 77.2720,
             "Seelampur" to "सीलमपुर", "Yamuna Vihar" to "यमुना विहार", "Karawal Nagar" to "करावल नगर", "Bhajanpura" to "भजनपुरा"))
         addAll(dist(dl, dlHi, "North West Delhi", "उत्तर पश्चिम दिल्ली", 28.7495, 77.0565,
             "Rohini" to "रोहिणी", "Pitampura" to "पीतमपुरा", "Kanjhawala" to "कंझावला", "Bawana" to "बवाना"))
+        addAll(dist(dl, dlHi, "Old Delhi", "पुरानी दिल्ली", 28.6562, 77.2300,
+            "Chandni Chowk" to "चांदनी चौक", "Sadar Bazar" to "सदर बाज़ार", "Kashmere Gate" to "कश्मीरी गेट", "Chawri Bazar" to "चावड़ी बाज़ार"))
+        addAll(dist(dl, dlHi, "Outer North Delhi", "बाहरी उत्तर दिल्ली", 28.7950, 77.0900,
+            "Narela Industrial Area" to "नरेला औद्योगिक क्षेत्र", "Bawana Sector 1" to "बवाना सेक्टर 1", "Holambi Kalan" to "होलंबी कलां", "Bakhtawarpur" to "बख्तावरपुर"))
         addAll(dist(dl, dlHi, "Shahdara", "शाहदरा", 28.6731, 77.2891,
             "Shahdara" to "शाहदरा", "Dilshad Garden" to "दिलशाद गार्डन", "Vivek Vihar" to "विवेक विहार", "Seemapuri" to "सीमापुरी"))
         addAll(dist(dl, dlHi, "South Delhi", "दक्षिण दिल्ली", 28.5245, 77.2066,
@@ -28,7 +34,7 @@ internal val indiaLocationsNorth: List<IndianCity> by lazy {
         addAll(dist(dl, dlHi, "West Delhi", "पश्चिम दिल्ली", 28.6517, 77.1010,
             "Rajouri Garden" to "राजौरी गार्डन", "Punjabi Bagh" to "पंजाबी बाग", "Patel Nagar" to "पटेल नगर", "Uttam Nagar" to "उत्तम नगर"))
 
-        // --- Haryana (22 Districts) ---
+        // --- Haryana (23 Districts) ---
         val hr = "Haryana"
         val hrHi = "हरियाणा"
         addAll(dist(hr, hrHi, "Ambala", "अंबाला", 30.3782, 76.7767,
@@ -43,8 +49,10 @@ internal val indiaLocationsNorth: List<IndianCity> by lazy {
             "Fatehabad" to "फतेहाबाद", "Tohana" to "टोहाना", "Ratia" to "रतिया", "Bhuna" to "भूना"))
         addAll(dist(hr, hrHi, "Gurugram", "गुरुग्राम", 28.4595, 77.0266,
             "Gurugram" to "गुरुग्राम", "Sohna" to "सोहना", "Pataudi" to "पटौदी", "Manesar" to "मानेसर", "Farrukhnagar" to "फर्रुखनगर"))
+        addAll(dist(hr, hrHi, "Hansi", "हांसी", 29.0972, 75.9620,
+            "Hansi" to "हांसी", "Narnaund" to "नारनौंद", "Bass" to "बास", "Sisai" to "सिसाय"))
         addAll(dist(hr, hrHi, "Hisar", "हिसार", 29.1492, 75.7217,
-            "Hisar" to "हिसार", "Hansi" to "हांसी", "Barwala" to "बरवाला", "Narnaund" to "नारनौंद"))
+            "Hisar" to "हिसार", "Barwala" to "बरवाला", "Adampur" to "आदमपुर", "Uklana" to "उकलाना"))
         addAll(dist(hr, hrHi, "Jhajjar", "झज्जर", 28.6063, 76.6565,
             "Jhajjar" to "झज्जर", "Bahadurgarh" to "बहादुरगढ़", "Beri" to "बेरी", "Matanhail" to "मातनहेल"))
         addAll(dist(hr, hrHi, "Jind", "जींद", 29.3255, 76.2998,
@@ -228,13 +236,23 @@ internal val indiaLocationsNorth: List<IndianCity> by lazy {
         addAll(dist(jk, jkHi, "Udhampur", "उधमपुर", 32.9160, 75.1416,
             "Udhampur" to "उधमपुर", "Ramnagar" to "रामनगर", "Chenani" to "चेनानी", "Majalta" to "मजालता"))
 
-        // --- Ladakh (2 Districts) ---
+        // --- Ladakh (7 Districts) ---
         val la = "Ladakh"
         val laHi = "लद्दाख"
+        addAll(dist(la, laHi, "Changthang", "चांगथांग", 33.2044, 78.6476,
+            "Nyoma" to "न्योमा", "Chushul" to "चुशुल", "Hanle" to "हानले", "Durbuk" to "दुरबुक"))
+        addAll(dist(la, laHi, "Drass", "द्रास", 34.4309, 75.7623,
+            "Drass" to "द्रास", "Bhimbet" to "भीमबेट", "Matayan" to "मतायन"))
         addAll(dist(la, laHi, "Kargil", "कारगिल", 34.5539, 76.1349,
-            "Kargil" to "कारगिल", "Drass" to "द्रास", "Zanskar (Padum)" to "जांस्कर (पदुम)"))
+            "Kargil" to "कारगिल", "Sankoo" to "संकू", "Batalik" to "बटालिक"))
         addAll(dist(la, laHi, "Leh", "लेह", 34.1526, 77.5771,
-            "Leh" to "लेह", "Nubra (Diskit)" to "नुब्रा (डिस्किट)", "Pangong" to "पैंगोंग", "Nyoma" to "न्योमा"))
+            "Leh" to "लेह", "Choglamsar" to "चोगलामसर", "Shey" to "शे", "Hemis" to "हेमिस"))
+        addAll(dist(la, laHi, "Nubra", "नुब्रा", 34.5553, 77.5624,
+            "Diskit" to "डिस्किट", "Hunder" to "हुंडर", "Panamik" to "पनामिक", "Turtuk" to "तुरतुक"))
+        addAll(dist(la, laHi, "Sham", "शाम", 34.3247, 76.9936,
+            "Khaltse" to "खालत्से", "Lamayuru" to "लामायुरू", "Alchi" to "अलची", "Nimmu" to "निम्मू"))
+        addAll(dist(la, laHi, "Zanskar", "ज़ांस्कर", 33.4893, 76.8777,
+            "Padum" to "पदुम", "Karsha" to "करशा", "Rangdum" to "रंगदुम"))
 
         // --- Chandigarh (1 District) ---
         addAll(dist("Chandigarh", "चंडीगढ़", "Chandigarh", "चंडीगढ़", 30.7333, 76.7794,

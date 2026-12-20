@@ -40,6 +40,7 @@ import com.example.data.local.AppLanguage
 import com.example.data.local.ReelCommentEntity
 import com.example.data.local.ReelEntity
 import com.example.data.local.UserEntity
+import com.example.ui.components.ReportContentDialog
 import com.example.ui.components.StatusPill
 import com.example.ui.components.UserAvatarBadge
 import com.example.ui.i18n.LocalStrings
@@ -55,7 +56,10 @@ fun ReelsScreen(
     usersById: Map<Long, UserEntity>,
     followingUserIds: Set<Long>,
     followerCounts: Map<Long, Int>,
+    savedReelIds: Set<Long> = emptySet(),
     onToggleLike: (Long) -> Unit,
+    onToggleSaveReel: (Long, Boolean) -> Unit = { _, _ -> },
+    onReportReel: (Long, String, String) -> Unit = { _, _, _ -> },
     onOpenComments: (Long?) -> Unit,
     onAddComment: (Long, String) -> Unit,
     onUploadReel: (String, String, String?) -> Unit,
@@ -66,6 +70,7 @@ fun ReelsScreen(
     val strings = LocalStrings.current
     val context = LocalContext.current
     var showUploadDialog by remember { mutableStateOf(false) }
+    var reportTarget by remember { mutableStateOf<ReelEntity?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (reels.isEmpty()) {
@@ -88,6 +93,7 @@ fun ReelsScreen(
                 val resolvedName = creatorUser?.fullName?.ifBlank { reel.creatorName } ?: reel.creatorName
                 val isOwnReel = reel.creatorId == currentUser.id
                 val isFollowing = reel.creatorId in followingUserIds
+                val isSaved = reel.id in savedReelIds
                 val creatorFollowers = followerCounts[reel.creatorId] ?: 0
 
                 ReelPageCard(
@@ -95,10 +101,13 @@ fun ReelsScreen(
                     creatorUser = creatorUser,
                     isOwnReel = isOwnReel,
                     isFollowing = isFollowing,
+                    isSaved = isSaved,
                     creatorFollowerCount = creatorFollowers,
                     language = language,
                     isPlaying = isCurrentPage,
                     onToggleLike = { onToggleLike(reel.id) },
+                    onToggleSave = { onToggleSaveReel(reel.id, isSaved) },
+                    onReportReel = { reportTarget = reel },
                     onOpenComments = { onOpenComments(reel.id) },
                     onToggleFollow = { onToggleFollow(reel.creatorId, resolvedName) },
                     onShareReel = {
@@ -220,6 +229,17 @@ fun ReelsScreen(
             }
         }
     }
+    reportTarget?.let { target ->
+        ReportContentDialog(
+            targetLabel = if (language == AppLanguage.HINDI) target.titleHi else target.titleEn,
+            language = language,
+            onDismiss = { reportTarget = null },
+            onSubmit = { fullReason ->
+                onReportReel(target.id, target.titleEn, fullReason)
+                reportTarget = null
+            }
+        )
+    }
 }
 
 @Composable
@@ -228,10 +248,13 @@ private fun ReelPageCard(
     creatorUser: UserEntity?,
     isOwnReel: Boolean,
     isFollowing: Boolean,
+    isSaved: Boolean,
     creatorFollowerCount: Int,
     language: AppLanguage,
     isPlaying: Boolean,
     onToggleLike: () -> Unit,
+    onToggleSave: () -> Unit,
+    onReportReel: () -> Unit,
     onOpenComments: () -> Unit,
     onToggleFollow: () -> Unit,
     onShareReel: () -> Unit,
@@ -495,6 +518,19 @@ private fun ReelPageCard(
             )
 
             ReelActionCircle(
+                icon = if (isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                iconTint = if (isSaved) MaterialTheme.colorScheme.secondary else Color.White,
+                label = if (language == AppLanguage.HINDI) {
+                    if (isSaved) "सहेजा" else "सहेजें"
+                } else {
+                    if (isSaved) "Saved" else "Save"
+                },
+                contentDescription = "Save reel",
+                modifier = Modifier.testTag("reel_save_${reel.id}"),
+                onClick = onToggleSave
+            )
+
+            ReelActionCircle(
                 icon = if (isOwnReel) Icons.Filled.ContactPhone else Icons.Filled.MailOutline,
                 iconTint = Color.White,
                 label = strings.contactAction,
@@ -502,6 +538,17 @@ private fun ReelPageCard(
                 modifier = Modifier.testTag("reel_contact_${reel.id}"),
                 onClick = onMessageCreator
             )
+
+            if (!isOwnReel) {
+                ReelActionCircle(
+                    icon = Icons.Filled.Flag,
+                    iconTint = Color.White.copy(alpha = 0.85f),
+                    label = if (language == AppLanguage.HINDI) "रिपोर्ट" else "Report",
+                    contentDescription = "Report reel",
+                    modifier = Modifier.testTag("reel_report_${reel.id}"),
+                    onClick = onReportReel
+                )
+            }
         }
     }
 }

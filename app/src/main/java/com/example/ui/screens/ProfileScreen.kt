@@ -36,8 +36,15 @@ fun ProfileScreen(
     followingCount: Int = 0,
     myPosts: List<SocialPostEntity> = emptyList(),
     likedPostIds: Set<Long> = emptySet(),
+    wishlistCount: Int = 0,
+    ordersCount: Int = 0,
+    savedReelsCount: Int = 0,
+    applicationsCount: Int = 0,
     usersById: Map<Long, UserEntity> = emptyMap(),
     onTogglePrivacy: (Boolean) -> Unit,
+    onToggleHideExactLocation: (Boolean) -> Unit = {},
+    onOpenWalletAffiliate: () -> Unit = {},
+    onDeleteAccount: () -> Unit = {},
     onUpdateProfile: (String, String, String, String) -> Unit,
     onUpdateProfilePhoto: (String?) -> Unit = {},
     onCreatePost: (String, List<String>) -> Unit = { _, _ -> },
@@ -56,6 +63,7 @@ fun ProfileScreen(
     val scope = rememberCoroutineScope()
     var showEditDialog by remember { mutableStateOf(false) }
     var showCreatePostDialog by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var editingPost by remember { mutableStateOf<SocialPostEntity?>(null) }
 
     val profilePhotoPicker = rememberLauncherForActivityResult(
@@ -268,6 +276,34 @@ fun ProfileScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (language == AppLanguage.HINDI) "सटीक स्थान छिपाएं" else "Hide Exact Location",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = if (currentUser.hideExactLocation)
+                                (if (language == AppLanguage.HINDI) "दूरी किमी में नहीं दिखाई जाएगी" else "Exact distance hidden in Nearby people")
+                            else
+                                (if (language == AppLanguage.HINDI) "आस-पास के लोगों को दूरी दिखेगी" else "Approximate distance visible in Nearby"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = currentUser.hideExactLocation,
+                        onCheckedChange = onToggleHideExactLocation,
+                        modifier = Modifier.testTag("profile_hide_location_switch")
+                    )
+                }
+
+                HorizontalDivider()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Text(strings.languageLabel, style = MaterialTheme.typography.titleSmall)
                     FilledTonalButton(onClick = onToggleLanguage) {
                         Text(language.label)
@@ -283,6 +319,56 @@ fun ProfileScreen(
                 ) {
                     Text(strings.darkThemeLabel, style = MaterialTheme.typography.titleSmall)
                     Switch(checked = darkTheme, onCheckedChange = onToggleDarkTheme)
+                }
+            }
+        }
+
+        // Quick Activity Summary & Wallet/Affiliate Shortcut
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = if (language == AppLanguage.HINDI) "मेरी गतिविधि" else "My Activity",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("$wishlistCount", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(if (language == AppLanguage.HINDI) "विशलिस्ट" else "Wishlist", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("$ordersCount", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(if (language == AppLanguage.HINDI) "ऑर्डर" else "Orders", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("$savedReelsCount", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(if (language == AppLanguage.HINDI) "सहेजी रील" else "Saved Reels", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("$applicationsCount", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(if (language == AppLanguage.HINDI) "आवेदन" else "Job Apps", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                FilledTonalButton(
+                    onClick = onOpenWalletAffiliate,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("profile_wallet_affiliate_button")
+                ) {
+                    Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (language == AppLanguage.HINDI) "वॉलेट, रेफरल व एफिलिएट (₹0.00)"
+                        else "Wallet, Referrals & Affiliate (₹0.00)"
+                    )
                 }
             }
         }
@@ -357,6 +443,49 @@ fun ProfileScreen(
             Spacer(Modifier.width(8.dp))
             Text(strings.signOut)
         }
+
+        TextButton(
+            onClick = { showDeleteAccountDialog = true },
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("profile_delete_account_button")
+        ) {
+            Icon(Icons.Filled.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (language == AppLanguage.HINDI) "मेरा खाता हटाएं" else "Delete My Account")
+        }
+    }
+
+    if (showDeleteAccountDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAccountDialog = false },
+            icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text(if (language == AppLanguage.HINDI) "खाता स्थायी रूप से हटाएं?" else "Delete Account Permanently?") },
+            text = {
+                Text(
+                    if (language == AppLanguage.HINDI)
+                        "यह आपके स्थानीय प्रोफ़ाइल रिकॉर्ड को हटा देगा और आपको साइन आउट कर देगा। इसे पूर्ववत नहीं किया जा सकता।"
+                    else "This removes your local user account and signs you out immediately. This action cannot be undone."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteAccountDialog = false
+                        onDeleteAccount()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag("confirm_delete_account_button")
+                ) {
+                    Text(if (language == AppLanguage.HINDI) "हाँ, हटाएं" else "Yes, Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAccountDialog = false }) { Text(strings.cancel) }
+            }
+        )
     }
 
     if (showEditDialog) {

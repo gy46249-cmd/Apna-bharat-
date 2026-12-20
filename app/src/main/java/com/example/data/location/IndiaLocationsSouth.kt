@@ -218,7 +218,7 @@ internal val indiaLocationsSouth: List<IndianCity> by lazy {
         addAll(dist(ts, tsHi, "Yadadri Bhuvanagiri", "यादाद्री भुवनगिरि", 17.5106, 78.8878,
             "Bhongir (Bhuvanagiri)" to "भोंगिर", "Choutuppal" to "चौटुप्पल", "Yadagirigutta" to "यादागिरिगुट्टा"))
 
-        // --- Andhra Pradesh (26 Districts) ---
+        // --- Andhra Pradesh (29 Districts) ---
         val ap = "Andhra Pradesh"
         val apHi = "आंध्र प्रदेश"
         addAll(dist(ap, apHi, "Alluri Sitharama Raju", "अल्लूरी सीताराम राजू", 18.0819, 82.6606,
@@ -271,6 +271,12 @@ internal val indiaLocationsSouth: List<IndianCity> by lazy {
             "Vizianagaram" to "विजयनगरम", "Bobbili" to "बोब्बिली", "Cheepurupalli" to "चीपुरुपल्ली"))
         addAll(dist(ap, apHi, "West Godavari", "पश्चिम गोदावरी", 16.5449, 81.5212,
             "Bhimavaram" to "भीमावरम", "Tanuku" to "तनुकु", "Tadepalligudem" to "ताडेपल्लीगुडेम", "Palakollu" to "पालाकोल्लु"))
+        addAll(dist(ap, apHi, "Madanapalle", "मदनपल्ले", 13.5503, 78.5029,
+            "Madanapalle" to "मदनपल्ले", "Punganur" to "पुंगनूर", "Tamballapalle" to "तंबल्लापल्ले"))
+        addAll(dist(ap, apHi, "Markapuram", "मार्कापुरम", 15.7350, 79.2700,
+            "Markapuram" to "मार्कापुरम", "Giddalur" to "गिद्दलूर", "Yerragondapalem" to "येर्रागोंडापलेम"))
+        addAll(dist(ap, apHi, "Polavaram", "पोलावरम", 17.4422, 81.7775,
+            "Rampachodavaram" to "रम्पाचोड़ावरम", "Polavaram" to "पोलावरम", "Chintoor" to "चिंतूर", "Bhadrachalam Road" to "येतापका"))
         addAll(dist(ap, apHi, "YSR Kadapa", "वाईएसआर कडपा", 14.4673, 78.8242,
             "Kadapa" to "कडपा", "Proddatur" to "प्रोद्दातुर", "Pulivendula" to "पुलिवेंदुला"))
 

@@ -50,6 +50,12 @@ interface UserDao {
 
     @Query("UPDATE users SET profilePhotoUri = :photoUri WHERE id = :userId")
     suspend fun updateProfilePhoto(userId: Long, photoUri: String?)
+
+    @Query("UPDATE users SET hideExactLocation = :hide WHERE id = :userId")
+    suspend fun updateHideExactLocation(userId: Long, hide: Boolean)
+
+    @Query("DELETE FROM users WHERE id = :userId")
+    suspend fun deleteUserById(userId: Long)
 }
 
 @Dao
@@ -62,6 +68,9 @@ interface MarketplaceDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertItem(item: MarketplaceItemEntity): Long
+
+    @Update
+    suspend fun updateItem(item: MarketplaceItemEntity)
 
     @Query("UPDATE marketplace_items SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String)
@@ -83,6 +92,9 @@ interface PropertyDao {
 
     @Query("UPDATE properties SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String)
+
+    @Query("DELETE FROM properties WHERE id = :id")
+    suspend fun deleteProperty(id: Long)
 }
 
 @Dao
@@ -96,11 +108,17 @@ interface JobServiceDao {
     @Query("SELECT * FROM job_applications WHERE applicantId = :userId ORDER BY createdAt DESC")
     fun observeMyApplications(userId: Long): Flow<List<JobApplicationEntity>>
 
+    @Query("SELECT * FROM job_applications ORDER BY createdAt DESC")
+    fun observeAllApplications(): Flow<List<JobApplicationEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertJob(job: JobServiceEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertApplication(application: JobApplicationEntity): Long
+
+    @Query("UPDATE job_applications SET status = :status WHERE id = :applicationId")
+    suspend fun updateApplicationStatus(applicationId: Long, status: String)
 
     @Query("UPDATE jobs_services SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String)
@@ -135,6 +153,12 @@ interface MatrimonyDao {
     @Query("SELECT * FROM matrimony_interests WHERE fromUserId = :userId ORDER BY createdAt DESC")
     fun observeSentInterests(userId: Long): Flow<List<MatrimonyInterestEntity>>
 
+    @Query("SELECT * FROM matrimony_interests WHERE toUserId = :userId ORDER BY createdAt DESC")
+    fun observeReceivedInterests(userId: Long): Flow<List<MatrimonyInterestEntity>>
+
+    @Query("SELECT * FROM matrimony_interests ORDER BY createdAt DESC")
+    fun observeAllInterests(): Flow<List<MatrimonyInterestEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertProfile(profile: MatrimonyProfileEntity): Long
 
@@ -143,6 +167,9 @@ interface MatrimonyDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertInterest(interest: MatrimonyInterestEntity): Long
+
+    @Query("UPDATE matrimony_interests SET status = :status WHERE id = :interestId")
+    suspend fun updateInterestStatus(interestId: Long, status: String)
 }
 
 @Dao
@@ -228,6 +255,9 @@ interface ChatDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: ChatMessageEntity): Long
+
+    @Query("UPDATE chat_messages SET isRead = 1 WHERE conversationId = :conversationId AND senderId != :readerId AND isRead = 0")
+    suspend fun markConversationRead(conversationId: Long, readerId: Long)
 }
 
 @Dao
@@ -337,4 +367,130 @@ interface SocialPostDao {
 
     @Query("UPDATE social_posts SET commentsCount = (SELECT COUNT(*) FROM social_post_comments WHERE postId = :postId) WHERE id = :postId")
     suspend fun syncCommentsCount(postId: Long)
+}
+
+@Dao
+interface SafetyDao {
+    @Query("SELECT * FROM reports ORDER BY createdAt DESC")
+    fun observeAllReports(): Flow<List<ReportEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertReport(report: ReportEntity): Long
+
+    @Query("UPDATE reports SET status = :status WHERE id = :id")
+    suspend fun updateReportStatus(id: Long, status: String)
+
+    @Query("SELECT * FROM blocked_users WHERE blockerId = :userId")
+    fun observeBlockedByUser(userId: Long): Flow<List<BlockedUserEntity>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM blocked_users WHERE blockerId = :blockerId AND blockedId = :blockedId)")
+    suspend fun isBlocked(blockerId: Long, blockedId: Long): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun blockUser(block: BlockedUserEntity): Long
+
+    @Query("DELETE FROM blocked_users WHERE blockerId = :blockerId AND blockedId = :blockedId")
+    suspend fun unblockUser(blockerId: Long, blockedId: Long)
+}
+
+@Dao
+interface CommerceDao {
+    @Query("SELECT * FROM wishlist_items WHERE userId = :userId ORDER BY createdAt DESC")
+    fun observeWishlist(userId: Long): Flow<List<WishlistItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addWishlist(item: WishlistItemEntity): Long
+
+    @Query("DELETE FROM wishlist_items WHERE userId = :userId AND itemId = :itemId")
+    suspend fun removeWishlist(userId: Long, itemId: Long)
+
+    @Query("SELECT * FROM cart_items WHERE userId = :userId ORDER BY createdAt DESC")
+    fun observeCart(userId: Long): Flow<List<CartItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCartItem(item: CartItemEntity): Long
+
+    @Query("DELETE FROM cart_items WHERE userId = :userId AND itemId = :itemId")
+    suspend fun removeCartItem(userId: Long, itemId: Long)
+
+    @Query("DELETE FROM cart_items WHERE userId = :userId")
+    suspend fun clearCart(userId: Long)
+
+    @Query("SELECT * FROM product_reviews ORDER BY createdAt DESC")
+    fun observeAllReviews(): Flow<List<ProductReviewEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertReview(review: ProductReviewEntity): Long
+
+    @Query("SELECT * FROM marketplace_orders WHERE buyerId = :userId OR sellerId = :userId ORDER BY createdAt DESC")
+    fun observeOrdersForUser(userId: Long): Flow<List<MarketplaceOrderEntity>>
+
+    @Query("SELECT * FROM marketplace_orders ORDER BY createdAt DESC")
+    fun observeAllOrders(): Flow<List<MarketplaceOrderEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertOrder(order: MarketplaceOrderEntity): Long
+
+    @Query("UPDATE marketplace_orders SET status = :status WHERE id = :orderId")
+    suspend fun updateOrderStatus(orderId: Long, status: String)
+}
+
+@Dao
+interface EngagementDao {
+    @Query("SELECT * FROM news_comments WHERE articleId = :articleId ORDER BY createdAt ASC")
+    fun observeNewsComments(articleId: Long): Flow<List<NewsCommentEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNewsComment(comment: NewsCommentEntity): Long
+
+    @Query("SELECT * FROM saved_reels WHERE userId = :userId ORDER BY createdAt DESC")
+    fun observeSavedReels(userId: Long): Flow<List<SavedReelEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun saveReel(item: SavedReelEntity): Long
+
+    @Query("DELETE FROM saved_reels WHERE userId = :userId AND reelId = :reelId")
+    suspend fun unsaveReel(userId: Long, reelId: Long)
+}
+
+@Dao
+interface GrowthDao {
+    @Query("SELECT * FROM referral_records WHERE referrerId = :userId ORDER BY createdAt DESC")
+    fun observeReferralsForUser(userId: Long): Flow<List<ReferralRecordEntity>>
+
+    @Query("SELECT * FROM referral_records ORDER BY createdAt DESC")
+    fun observeAllReferrals(): Flow<List<ReferralRecordEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertReferral(record: ReferralRecordEntity): Long
+
+    @Query("SELECT * FROM affiliate_links WHERE userId = :userId ORDER BY createdAt DESC")
+    fun observeAffiliateLinksForUser(userId: Long): Flow<List<AffiliateLinkEntity>>
+
+    @Query("SELECT * FROM affiliate_links ORDER BY createdAt DESC")
+    fun observeAllAffiliateLinks(): Flow<List<AffiliateLinkEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAffiliateLink(link: AffiliateLinkEntity): Long
+
+    @Query("UPDATE affiliate_links SET clicksCount = clicksCount + 1 WHERE id = :linkId")
+    suspend fun incrementAffiliateClick(linkId: Long)
+
+    @Query("SELECT * FROM withdrawal_requests WHERE userId = :userId ORDER BY createdAt DESC")
+    fun observeWithdrawalsForUser(userId: Long): Flow<List<WithdrawalRequestEntity>>
+
+    @Query("SELECT * FROM withdrawal_requests ORDER BY createdAt DESC")
+    fun observeAllWithdrawals(): Flow<List<WithdrawalRequestEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWithdrawal(request: WithdrawalRequestEntity): Long
+
+    @Query("UPDATE withdrawal_requests SET status = :status WHERE id = :id")
+    suspend fun updateWithdrawalStatus(id: Long, status: String)
+
+    @Query("SELECT * FROM app_settings")
+    fun observeAppSettings(): Flow<List<AppSettingEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAppSetting(setting: AppSettingEntity)
 }

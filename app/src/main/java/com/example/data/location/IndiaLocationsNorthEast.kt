@@ -41,15 +41,18 @@ internal val indiaLocationsNorthEast: List<IndianCity> by lazy {
         addAll(dist(asEn, asHi, "Udalguri", "उदालगुरी", 26.7453, 92.0962, "Udalguri" to "उदालगुरी", "Tangla" to "टांगला"))
         addAll(dist(asEn, asHi, "West Karbi Anglong", "पश्चिम कार्बी आंगलोंग", 25.9500, 92.6000, "Hamren" to "हमरेन", "Donka" to "डोंका"))
 
-        // --- Arunachal Pradesh (26 Districts) ---
+        // --- Arunachal Pradesh (28 Districts) ---
         val ar = "Arunachal Pradesh"
         val arHi = "अरुणाचल प्रदेश"
         addAll(dist(ar, arHi, "Anjaw", "अंजॉ", 27.9212, 96.8170, "Hawai" to "हवाई", "Hayuliang" to "हयूलियांग"))
+        addAll(dist(ar, arHi, "Bichom", "बिचोम", 27.3100, 92.7600, "Napangphung" to "नापांगफुंग", "Nafra" to "नाफरा", "Lada" to "लादा"))
+        addAll(dist(ar, arHi, "Capital Complex (Itanagar)", "कैपिटल कॉम्प्लेक्स (ईटानगर)", 27.0844, 93.6053, "Itanagar" to "ईटानगर", "Naharlagun" to "नाहरलागुन", "Banderdewa" to "बंदरदेवा"))
         addAll(dist(ar, arHi, "Changlang", "चांगलांग", 27.1368, 95.7364, "Changlang" to "चांगलांग", "Miao" to "मियाओ"))
         addAll(dist(ar, arHi, "Dibang Valley", "दिबांग घाटी", 28.8037, 95.8400, "Anini" to "अनिनी"))
         addAll(dist(ar, arHi, "East Kameng", "पूर्वी कामेंग", 27.3248, 93.0468, "Seppa" to "सेप्पा"))
         addAll(dist(ar, arHi, "East Siang", "पूर्वी सियांग", 28.0619, 95.3260, "Pasighat" to "पासीघाट", "Mebo" to "मेबो"))
         addAll(dist(ar, arHi, "Kamle", "कामले", 27.6000, 94.0000, "Raga" to "रागा"))
+        addAll(dist(ar, arHi, "Keyi Panyor", "केई पन्योर", 27.4500, 93.7500, "Yachuli" to "याचुली"))
         addAll(dist(ar, arHi, "Kra Daadi", "क्रा दादी", 27.8000, 93.5000, "Jamin" to "जामिन", "Palin" to "पालिन"))
         addAll(dist(ar, arHi, "Kurung Kumey", "कुरुंग कुमे", 27.8900, 93.3600, "Koloriang" to "कोलोरियांग"))
         addAll(dist(ar, arHi, "Lepa Rada", "लेपा राडा", 27.9800, 94.6800, "Basar" to "बसार"))
@@ -60,7 +63,7 @@ internal val indiaLocationsNorthEast: List<IndianCity> by lazy {
         addAll(dist(ar, arHi, "Lower Subansiri", "निचली सुबनसिरी", 27.5449, 93.8196, "Ziro" to "जीरो"))
         addAll(dist(ar, arHi, "Namsai", "नामसाई", 27.6694, 95.8628, "Namsai" to "नामसाई", "Mahadevpur" to "महादेवपुर"))
         addAll(dist(ar, arHi, "Pakke-Kessang", "पक्के-केसांग", 27.1800, 93.2000, "Lemmi" to "लेम्मी"))
-        addAll(dist(ar, arHi, "Papum Pare", "पापुम पारे", 27.0844, 93.6053, "Itanagar" to "ईटानगर", "Naharlagun" to "नाहरलागुन", "Yupia" to "यूपिया"))
+        addAll(dist(ar, arHi, "Papum Pare", "पापुम पारे", 27.1450, 93.7200, "Yupia" to "यूपिया", "Doimukh" to "दोईमुख", "Sagalee" to "सगाली"))
         addAll(dist(ar, arHi, "Shi Yomi", "शी योमी", 28.5900, 94.1500, "Tato" to "टाटो", "Mechuka" to "मेचुका"))
         addAll(dist(ar, arHi, "Siang", "सियांग", 28.2000, 95.0000, "Boleng" to "बोलेंग", "Pangin" to "पांगिन"))
         addAll(dist(ar, arHi, "Tawang", "तवांग", 27.5861, 91.8594, "Tawang" to "तवांग", "Lumla" to "लुमला"))
@@ -69,7 +72,6 @@ internal val indiaLocationsNorthEast: List<IndianCity> by lazy {
         addAll(dist(ar, arHi, "Upper Subansiri", "ऊपरी सुबनसिरी", 27.9900, 94.2200, "Daporijo" to "दापोरिजो"))
         addAll(dist(ar, arHi, "West Kameng", "पश्चिम कामेंग", 27.2645, 92.4241, "Bomdila" to "बोमडिला", "Dirang" to "दिरांग", "Bhalukpong" to "भालुकपोंग"))
         addAll(dist(ar, arHi, "West Siang", "पश्चिम सियांग", 28.1700, 94.8000, "Aalo (Along)" to "आलो"))
-        addAll(dist(ar, arHi, "Keyi Panyor", "केई पन्योर", 27.4500, 93.7500, "Yachuli" to "याचुली"))
 
         // --- Manipur (16 Districts) ---
         val mn = "Manipur"
@@ -107,7 +109,7 @@ internal val indiaLocationsNorthEast: List<IndianCity> by lazy {
         addAll(dist(ml, mlHi, "West Jaintia Hills", "पश्चिम जयंतिया हिल्स", 25.4500, 92.2000, "Jowai" to "जोवाई", "Dawki" to "डावकी"))
         addAll(dist(ml, mlHi, "West Khasi Hills", "पश्चिम खासी हिल्स", 25.5200, 91.2600, "Nongstoin" to "नोंगस्टोइन"))
 
-        // --- Nagaland (16 Districts) ---
+        // --- Nagaland (17 Districts) ---
         val nl = "Nagaland"
         val nlHi = "नागालैंड"
         addAll(dist(nl, nlHi, "Chumoukedima", "चुमूकेदिमा", 25.7900, 93.7700, "Chumoukedima" to "चुमूकेदिमा"))
@@ -115,6 +117,7 @@ internal val indiaLocationsNorthEast: List<IndianCity> by lazy {
         addAll(dist(nl, nlHi, "Kiphire", "किफिर", 25.8900, 94.7800, "Kiphire" to "किफिर"))
         addAll(dist(nl, nlHi, "Kohima", "कोहिमा", 25.6751, 94.1086, "Kohima" to "कोहिमा", "Jotsoma" to "जोत्सोमा"))
         addAll(dist(nl, nlHi, "Longleng", "लोंगलेंग", 26.4800, 94.8100, "Longleng" to "लोंगलेंग"))
+        addAll(dist(nl, nlHi, "Meluri", "मेलुरी", 25.6914, 94.6464, "Meluri" to "मेलुरी", "Phokhungri" to "फोखुंग्री", "Akhegwo" to "अखेग्वो"))
         addAll(dist(nl, nlHi, "Mokokchung", "मोकोकचुंग", 26.3228, 94.5138, "Mokokchung" to "मोकोकचुंग"))
         addAll(dist(nl, nlHi, "Mon", "मोन", 26.7300, 95.0700, "Mon" to "मोन"))
         addAll(dist(nl, nlHi, "Niuland", "न्यूलैंड", 25.9300, 93.8600, "Niuland" to "न्यूलैंड"))

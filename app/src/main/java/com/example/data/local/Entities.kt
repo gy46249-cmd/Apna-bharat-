@@ -25,7 +25,8 @@ data class UserEntity(
     val isAdmin: Boolean = false,
     val isSuspended: Boolean = false,
     val profilePhotoUri: String? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val hideExactLocation: Boolean = false
 )
 
 @Entity(tableName = "marketplace_items")
@@ -55,8 +56,8 @@ data class PropertyEntity(
     val ownerName: String,
     val title: String,
     val titleHi: String,
-    val listingType: String, // BUY, RENT
-    val propertyType: String, // APARTMENT, INDEPENDENT_HOUSE, PLOT, COMMERCIAL
+    val listingType: String, // BUY, SELL, RENT
+    val propertyType: String, // APARTMENT, INDEPENDENT_HOUSE, SHOP, LAND, PLOT, COMMERCIAL
     val priceLabel: String,
     val bhk: Int,
     val areaSqFt: Int,
@@ -65,7 +66,9 @@ data class PropertyEntity(
     val description: String,
     val isReraVerified: Boolean = true,
     val status: String = "ACTIVE",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val imageUri: String? = null,
+    val galleryUris: String = ""
 )
 
 @Entity(tableName = "jobs_services")
@@ -94,8 +97,10 @@ data class JobApplicationEntity(
     val applicantId: Long,
     val applicantName: String,
     val note: String,
-    val status: String = "APPLIED",
-    val createdAt: Long = System.currentTimeMillis()
+    val status: String = "APPLIED", // APPLIED, SHORTLISTED, REJECTED, HIRED
+    val createdAt: Long = System.currentTimeMillis(),
+    val resumeUri: String? = null,
+    val resumeName: String = ""
 )
 
 @Entity(tableName = "news_articles")
@@ -111,8 +116,10 @@ data class NewsArticleEntity(
     val region: String,
     val likesCount: Int = 0,
     val isBookmarked: Boolean = false,
-    val status: String = "PUBLISHED",
-    val createdAt: Long = System.currentTimeMillis()
+    val status: String = "PUBLISHED", // PENDING, PUBLISHED, REJECTED, REMOVED
+    val createdAt: Long = System.currentTimeMillis(),
+    val mediaUri: String? = null,
+    val mediaType: String = ""
 )
 
 @Entity(tableName = "matrimony_profiles")
@@ -133,7 +140,8 @@ data class MatrimonyProfileEntity(
     val photoUri: String? = null,
     val galleryUris: String = "",
     val isVerified: Boolean = true,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val partnerPreference: String = ""
 )
 
 @Entity(tableName = "matrimony_interests")
@@ -142,7 +150,7 @@ data class MatrimonyInterestEntity(
     val profileId: Long,
     val fromUserId: Long,
     val toUserId: Long,
-    val status: String = "SENT",
+    val status: String = "SENT", // SENT, ACCEPTED, REJECTED
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -160,7 +168,7 @@ data class ReelEntity(
     val likesCount: Int = 0,
     val commentsCount: Int = 0,
     val isLiked: Boolean = false,
-    val status: String = "ACTIVE",
+    val status: String = "ACTIVE", // ACTIVE, REPORTED, REMOVED
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -196,7 +204,7 @@ data class FarmerServiceEntity(
     val sellerName: String,
     val titleEn: String,
     val titleHi: String,
-    val serviceType: String, // EQUIPMENT_RENT, SEEDS_FERTILIZER, ADVISORY, MANDI_SELL
+    val serviceType: String, // CROP_SELL, EQUIPMENT_RENT, TRACTOR_RENT, SEEDS_FERTILIZER, ADVISORY
     val priceLabel: String,
     val city: String,
     val state: String,
@@ -215,7 +223,7 @@ data class RechargeHistoryEntity(
     val amountInr: Int,
     val validity: String,
     val isPostpaid: Boolean = false,
-    val status: String = "SUCCESS",
+    val status: String = "PROVIDER_REQUIRED",
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -238,7 +246,10 @@ data class ChatMessageEntity(
     val senderId: Long,
     val senderName: String,
     val text: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val imageUri: String? = null,
+    val voiceUri: String? = null,
+    val isRead: Boolean = false
 )
 
 @Entity(
@@ -273,7 +284,7 @@ data class NotificationEntity(
     val userId: Long,
     val actorId: Long,
     val actorName: String,
-    val type: String, // FRIEND_REQUEST, FRIEND_ACCEPTED, NEW_FOLLOWER, POST_LIKE, POST_COMMENT
+    val type: String, // FRIEND_REQUEST, FRIEND_ACCEPTED, NEW_FOLLOWER, POST_LIKE, POST_COMMENT, ORDER_UPDATE, REPORT_UPDATE
     val referenceId: Long = 0L,
     val messageEn: String,
     val messageHi: String,
@@ -319,4 +330,149 @@ data class SocialPostCommentEntity(
     val authorName: String,
     val text: String,
     val createdAt: Long = System.currentTimeMillis()
+)
+
+// --- V6 Entities (Safety, Marketplace Commerce, News Comments, Saved Reels, Wallet/Affiliate, App Settings) ---
+
+@Entity(tableName = "reports")
+data class ReportEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val reporterId: Long,
+    val targetType: String, // NEWS, REEL, MATRIMONY, CHAT, MARKETPLACE, JOB, PROPERTY, USER, COMPLAINT
+    val targetId: Long,
+    val targetLabel: String,
+    val reason: String,
+    val status: String = "OPEN", // OPEN, RESOLVED, DISMISSED
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "blocked_users",
+    indices = [Index(value = ["blockerId", "blockedId"], unique = true)]
+)
+data class BlockedUserEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val blockerId: Long,
+    val blockedId: Long,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "wishlist_items",
+    indices = [Index(value = ["userId", "itemId"], unique = true)]
+)
+data class WishlistItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
+    val itemId: Long,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "cart_items",
+    indices = [Index(value = ["userId", "itemId"], unique = true)]
+)
+data class CartItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
+    val itemId: Long,
+    val quantity: Int = 1,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "product_reviews",
+    indices = [Index(value = ["itemId"])]
+)
+data class ProductReviewEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val itemId: Long,
+    val sellerId: Long,
+    val reviewerId: Long,
+    val reviewerName: String,
+    val rating: Int,
+    val comment: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "marketplace_orders")
+data class MarketplaceOrderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val buyerId: Long,
+    val buyerName: String,
+    val sellerId: Long,
+    val sellerName: String,
+    val itemId: Long,
+    val itemTitle: String,
+    val quantity: Int = 1,
+    val totalInr: Long,
+    val paymentMethod: String = "DIRECT_CONTACT", // DIRECT_CONTACT, COD_REQUEST
+    val deliveryAddress: String = "",
+    val status: String = "REQUESTED", // REQUESTED, CONFIRMED, DELIVERED, CANCELLED
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "news_comments",
+    indices = [Index(value = ["articleId"])]
+)
+data class NewsCommentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val articleId: Long,
+    val authorId: Long,
+    val authorName: String,
+    val text: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "saved_reels",
+    indices = [Index(value = ["userId", "reelId"], unique = true)]
+)
+data class SavedReelEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
+    val reelId: Long,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "referral_records")
+data class ReferralRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val referrerId: Long,
+    val referralCode: String,
+    val referredName: String,
+    val status: String = "PENDING_VERIFICATION",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "affiliate_links")
+data class AffiliateLinkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
+    val title: String,
+    val targetUrl: String,
+    val tagCode: String,
+    val clicksCount: Int = 0,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "withdrawal_requests")
+data class WithdrawalRequestEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
+    val userName: String,
+    val amountInr: Int,
+    val payoutMethod: String = "UPI", // UPI, BANK
+    val accountHint: String = "",
+    val status: String = "REQUIRES_PROVIDER", // REQUIRES_PROVIDER, ADMIN_REVIEW, REJECTED
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "app_settings")
+data class AppSettingEntity(
+    @PrimaryKey val settingKey: String,
+    val settingValue: String,
+    val updatedAt: Long = System.currentTimeMillis()
 )

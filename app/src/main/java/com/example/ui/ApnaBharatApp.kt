@@ -161,6 +161,27 @@ private fun AuthenticatedShell(
     val allNewsAdmin by viewModel.allNewsAdmin.collectAsStateWithLifecycle()
     val allRechargesAdmin by viewModel.allRechargesAdmin.collectAsStateWithLifecycle()
 
+    // v6 extended streams
+    val allJobApplications by viewModel.allJobApplications.collectAsStateWithLifecycle()
+    val receivedInterests by viewModel.receivedInterests.collectAsStateWithLifecycle()
+    val wishlistIds by viewModel.wishlistIds.collectAsStateWithLifecycle()
+    val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
+    val productReviews by viewModel.productReviews.collectAsStateWithLifecycle()
+    val myOrders by viewModel.myOrders.collectAsStateWithLifecycle()
+    val allOrdersAdmin by viewModel.allOrdersAdmin.collectAsStateWithLifecycle()
+    val activeNewsComments by viewModel.activeNewsComments.collectAsStateWithLifecycle()
+    val savedReelIds by viewModel.savedReelIds.collectAsStateWithLifecycle()
+    val blockedUserIds by viewModel.blockedUserIds.collectAsStateWithLifecycle()
+    val allReportsAdmin by viewModel.allReportsAdmin.collectAsStateWithLifecycle()
+    val myReferrals by viewModel.myReferrals.collectAsStateWithLifecycle()
+    val allReferralsAdmin by viewModel.allReferralsAdmin.collectAsStateWithLifecycle()
+    val myAffiliateLinks by viewModel.myAffiliateLinks.collectAsStateWithLifecycle()
+    val allAffiliateLinksAdmin by viewModel.allAffiliateLinksAdmin.collectAsStateWithLifecycle()
+    val myWithdrawals by viewModel.myWithdrawals.collectAsStateWithLifecycle()
+    val allWithdrawalsAdmin by viewModel.allWithdrawalsAdmin.collectAsStateWithLifecycle()
+    val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
+    var showWalletDialog by remember { mutableStateOf(false) }
+
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(statusBanner) {
         statusBanner?.let { msg ->
@@ -358,8 +379,21 @@ private fun AuthenticatedShell(
                                             searchQuery = searchQuery,
                                             items = marketplaceItems,
                                             usersById = usersById,
+                                            wishlistIds = wishlistIds,
+                                            cartItems = cartItems,
+                                            reviews = productReviews,
+                                            myOrders = myOrders,
                                             onCreateItem = viewModel::createMarketplaceItem,
+                                            onUpdateItem = viewModel::updateMarketplaceItem,
+                                            onDeleteItem = viewModel::deleteMarketplaceItem,
                                             onMarkSold = viewModel::markMarketplaceSold,
+                                            onToggleWishlist = viewModel::toggleWishlist,
+                                            onAddToCart = viewModel::addToCart,
+                                            onRemoveFromCart = viewModel::removeFromCart,
+                                            onPlaceOrderRequest = viewModel::placeOrderRequest,
+                                            onUpdateOrderStatus = viewModel::updateOrderStatus,
+                                            onAddReview = viewModel::addProductReview,
+                                            onReportItem = { id, label, reason -> viewModel.submitReport("MARKETPLACE", id, label, reason) },
                                             onInspectPoster = viewModel::inspectPoster,
                                             onMessageSeller = { id, name, tag -> openChat(id, name, tag) }
                                         )
@@ -372,6 +406,8 @@ private fun AuthenticatedShell(
                                             properties = properties,
                                             usersById = usersById,
                                             onCreateProperty = viewModel::createProperty,
+                                            onDeleteProperty = viewModel::deleteProperty,
+                                            onReportProperty = { id, label, reason -> viewModel.submitReport("PROPERTY", id, label, reason) },
                                             onInspectPoster = viewModel::inspectPoster,
                                             onMessageOwner = { id, name, tag -> openChat(id, name, tag) }
                                         )
@@ -383,9 +419,11 @@ private fun AuthenticatedShell(
                                             searchQuery = searchQuery,
                                             jobs = jobs,
                                             myApplications = myApplications,
+                                            allApplications = allJobApplications,
                                             usersById = usersById,
                                             onCreateJob = viewModel::createJobOrService,
                                             onApplyJob = viewModel::applyForJob,
+                                            onUpdateApplicationStatus = viewModel::updateJobApplicationStatus,
                                             onInspectPoster = viewModel::inspectPoster,
                                             onMessagePoster = { id, name, tag -> openChat(id, name, tag) }
                                         )
@@ -403,12 +441,18 @@ private fun AuthenticatedShell(
                                         )
 
                                         BazaarSection.NEWS -> NewsScreen(
+                                            currentUser = currentUser,
                                             language = language,
+                                            locationFilter = locationFilter,
                                             searchQuery = searchQuery,
                                             articles = news,
                                             usersById = usersById,
+                                            activeComments = activeNewsComments,
+                                            onOpenComments = viewModel::openNewsComments,
+                                            onAddComment = viewModel::addNewsComment,
                                             onLikeNews = viewModel::likeNews,
                                             onToggleBookmark = viewModel::toggleNewsBookmark,
+                                            onReportNews = { id, label, reason -> viewModel.submitReport("NEWS", id, label, reason) },
                                             onInspectPoster = viewModel::inspectPoster,
                                             onPublishNews = viewModel::publishNews
                                         )
@@ -419,8 +463,11 @@ private fun AuthenticatedShell(
                                             locationFilter = locationFilter,
                                             profiles = matrimonyProfiles,
                                             sentInterests = sentInterests,
+                                            receivedInterests = receivedInterests,
                                             usersById = usersById,
                                             onSendInterest = viewModel::sendMatrimonyInterest,
+                                            onRespondInterest = viewModel::respondToMatrimonyInterest,
+                                            onReportProfile = { id, label, reason -> viewModel.submitReport("MATRIMONY", id, label, reason) },
                                             onCreateProfile = viewModel::createMatrimonyProfile,
                                             onUpdateProfilePhotos = viewModel::updateMatrimonyPhotos,
                                             onInspectPoster = viewModel::inspectPoster,
@@ -433,6 +480,7 @@ private fun AuthenticatedShell(
                                             hasGpsCoords = gpsCoords != null,
                                             friendStatusByUserId = friendStatusByUserId,
                                             friendCounts = friendCounts,
+                                            blockedUserIds = blockedUserIds,
                                             onRefreshLocation = { viewModel.refreshDeviceLocation() },
                                             onSendFriendRequest = viewModel::sendFriendRequest,
                                             onAcceptFriendRequest = viewModel::acceptFriendRequest,
@@ -461,7 +509,10 @@ private fun AuthenticatedShell(
                                 usersById = usersById,
                                 followingUserIds = followingUserIds,
                                 followerCounts = followerCounts,
+                                savedReelIds = savedReelIds,
                                 onToggleLike = viewModel::toggleReelLike,
+                                onToggleSaveReel = viewModel::toggleSaveReel,
+                                onReportReel = { id, label, reason -> viewModel.submitReport("REEL", id, label, reason) },
                                 onOpenComments = viewModel::openReelComments,
                                 onAddComment = viewModel::addReelComment,
                                 onUploadReel = viewModel::uploadReel,
@@ -479,8 +530,12 @@ private fun AuthenticatedShell(
                                 activeConversationId = activeConvId,
                                 activeMessages = activeMessages,
                                 usersById = usersById,
+                                blockedUserIds = blockedUserIds,
                                 onSelectConversation = viewModel::selectChatConversation,
                                 onSendMessage = viewModel::sendChatMessage,
+                                onSendRichMessage = viewModel::sendRichChatMessage,
+                                onToggleBlockUser = viewModel::toggleBlockUser,
+                                onReportUser = { id, label, reason -> viewModel.submitReport("CHAT_USER", id, label, reason) },
                                 onInspectUser = { viewModel.inspectProfile(it) }
                             )
                         }
@@ -499,8 +554,15 @@ private fun AuthenticatedShell(
                                 followingCount = followingCounts[currentUser.id] ?: 0,
                                 myPosts = myPosts,
                                 likedPostIds = likedPostIds,
+                                wishlistCount = wishlistIds.size,
+                                ordersCount = myOrders.size,
+                                savedReelsCount = savedReelIds.size,
+                                applicationsCount = myApplications.size,
                                 usersById = usersById,
                                 onTogglePrivacy = viewModel::togglePrivacy,
+                                onToggleHideExactLocation = viewModel::toggleHideExactLocation,
+                                onOpenWalletAffiliate = { showWalletDialog = true },
+                                onDeleteAccount = viewModel::deleteAccount,
                                 onUpdateProfile = viewModel::updateProfile,
                                 onUpdateProfilePhoto = viewModel::updateProfilePhoto,
                                 onCreatePost = viewModel::createSocialPost,
@@ -528,11 +590,23 @@ private fun AuthenticatedShell(
                                 news = allNewsAdmin,
                                 mandiRates = mandiRates,
                                 recharges = allRechargesAdmin,
+                                reports = allReportsAdmin,
+                                orders = allOrdersAdmin,
+                                referrals = allReferralsAdmin,
+                                affiliateLinks = allAffiliateLinksAdmin,
+                                withdrawals = allWithdrawalsAdmin,
+                                appSettings = appSettings,
                                 onBack = { navController.popBackStack() },
                                 onSetUserVerified = viewModel::adminSetUserVerified,
                                 onSetUserSuspended = viewModel::adminSetUserSuspended,
                                 onUpdateMarketplaceStatus = viewModel::adminUpdateMarketplaceStatus,
+                                onUpdatePropertyStatus = viewModel::adminUpdatePropertyStatus,
+                                onUpdateJobStatus = viewModel::adminUpdateJobStatus,
                                 onUpdateReelStatus = viewModel::adminUpdateReelStatus,
+                                onUpdateNewsStatus = viewModel::adminUpdateNewsStatus,
+                                onResolveReport = viewModel::adminResolveReport,
+                                onUpdateWithdrawalStatus = viewModel::adminUpdateWithdrawalStatus,
+                                onUpdateSetting = viewModel::adminUpdateSetting,
                                 onUpdateMandiPrice = viewModel::adminUpdateMandiPrice
                             )
                         }
@@ -625,6 +699,21 @@ private fun AuthenticatedShell(
             language = language,
             onDismiss = { viewModel.openPostComments(null) },
             onAddComment = { text -> viewModel.addSocialPostComment(postId, text) }
+        )
+    }
+
+    if (showWalletDialog) {
+        WalletAffiliateDialog(
+            currentUser = currentUser,
+            language = language,
+            referrals = myReferrals,
+            affiliateLinks = myAffiliateLinks,
+            withdrawals = myWithdrawals,
+            onRecordReferral = viewModel::recordReferral,
+            onAddAffiliateLink = viewModel::addAffiliateLink,
+            onTrackAffiliateClick = viewModel::trackAffiliateClick,
+            onSubmitWithdrawal = viewModel::submitWithdrawalRequest,
+            onDismiss = { showWalletDialog = false }
         )
     }
 }
