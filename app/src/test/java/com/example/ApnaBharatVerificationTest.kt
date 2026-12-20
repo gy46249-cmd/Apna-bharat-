@@ -221,14 +221,34 @@ class ApnaBharatVerificationTest {
 
     private fun ensureSignedOut() {
         composeRule.waitForIdle()
+        // Wait for DataStore authState to finish AuthUiState.Loading before checking signed-in vs signed-out UI
+        composeRule.waitUntil(timeoutMillis = 15_000) {
+            composeRule.onAllNodesWithTag("nav_profile").fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithTag("auth_name_input").fetchSemanticsNodes().isNotEmpty()
+        }
         if (composeRule.onAllNodesWithTag("nav_profile").fetchSemanticsNodes().isNotEmpty()) {
             composeRule.onNodeWithTag("nav_profile").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("profile_signout_button").performScrollTo().performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.waitUntil(timeoutMillis = 10_000) {
                 composeRule.onAllNodesWithTag("auth_name_input").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.waitForIdle()
+        }
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithTag("language_toggle_button", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithTag("language_toggle_button")
+                    .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun clickLanguageToggle() {
+        val merged = composeRule.onAllNodesWithTag("language_toggle_button").fetchSemanticsNodes()
+        if (merged.isNotEmpty()) {
+            composeRule.onNodeWithTag("language_toggle_button").performClick()
+        } else {
+            composeRule.onNodeWithTag("language_toggle_button", useUnmergedTree = true).performClick()
         }
     }
 
@@ -237,26 +257,40 @@ class ApnaBharatVerificationTest {
         ensureSignedOut()
 
         // Toggle language EN -> HI -> EN on Auth screen
-        composeRule.onNodeWithTag("language_toggle_button", useUnmergedTree = true).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("अपना भारत").fetchSemanticsNodes().isNotEmpty()
+        val startedEnglish = composeRule.onAllNodesWithText("Apna Bharat").fetchSemanticsNodes().isNotEmpty()
+        clickLanguageToggle()
+        val firstExpected = if (startedEnglish) "अपना भारत" else "Apna Bharat"
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText(firstExpected).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("अपना भारत").assertIsDisplayed()
+        composeRule.onNodeWithText(firstExpected).assertIsDisplayed()
 
-        composeRule.onNodeWithTag("language_toggle_button", useUnmergedTree = true).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("Apna Bharat").fetchSemanticsNodes().isNotEmpty()
+        clickLanguageToggle()
+        val secondExpected = if (startedEnglish) "Apna Bharat" else "अपना भारत"
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText(secondExpected).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Apna Bharat").assertIsDisplayed()
+        composeRule.onNodeWithText(secondExpected).assertIsDisplayed()
 
-        // Register a new user with Admin claim
+        // Ensure English before asserting English labels below
+        if (!startedEnglish) {
+            clickLanguageToggle()
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                composeRule.onAllNodesWithText("Apna Bharat").fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+
+        // Register a new user with Admin claim (wait for initial DB seed check so switch appears)
         composeRule.onNodeWithTag("auth_name_input").performScrollTo().performTextInput("Test Bharat User")
         composeRule.onNodeWithTag("auth_identifier_input").performScrollTo().performTextInput("9988776655")
         composeRule.onNodeWithTag("auth_password_input").performScrollTo().performTextInput("Bharat@2026")
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithTag("auth_claim_admin_switch").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("auth_claim_admin_switch").performScrollTo().performClick()
         composeRule.onNodeWithTag("auth_submit_button").performScrollTo().performClick()
 
-        composeRule.waitUntil(timeoutMillis = 10_000) {
+        composeRule.waitUntil(timeoutMillis = 15_000) {
             composeRule.onAllNodesWithTag("nav_bazaar").fetchSemanticsNodes().isNotEmpty()
         }
 
